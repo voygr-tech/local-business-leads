@@ -1,0 +1,37 @@
+{
+  "name": "voygr",
+  "description": "VOYGR plugins for Claude: local business data for AI agents and sales teams.",
+  "owner": {
+    "name": "VOYGR",
+    "url": "https://voygr.tech"
+  },
+  "plugins": [
+    {
+      "name": "local-business-leads",
+      "displayName": "VOYGR: Local Business Leads",
+      "source": "./plugins/local-business-leads",
+      "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
+      "version": "0.3.0",
+      "author": {
+        "name": "VOYGR",
+        "url": "https://voygr.tech"
+      },
+      "homepage": "https://github.com/voygr-tech/local-business-leads",
+      "repository": "https://github.com/voygr-tech/local-business-leads",
+      "license": "MIT",
+      "keywords": [
+        "local-business-leads",
+        "lead-generation",
+        "lead-list",
+        "sales-prospecting",
+        "b2b-leads",
+        "small-business-leads",
+        "business-owner",
+        "email-finder",
+        "phone-numbers",
+        "contact-enrichment"
+      ],
+      "category": "productivity"
+    }
+  ]
+}
