@@ -202,18 +202,29 @@ class TestOtherClients(unittest.TestCase):
         self.assertTrue((ROOT / g["contextFileName"]).resolve() == SKILL.resolve())
 
     def test_cursor_plugin(self):
+        # Field lists from cursor/plugins schemas/plugin.schema.json, which sets
+        # additionalProperties: false on the manifest and on author.
+        cursor_fields = {
+            "name", "displayName", "description", "version", "minClientVersions",
+            "author", "publisher", "homepage", "repository", "license", "logo",
+            "keywords", "category", "tags", "commands", "agents", "skills",
+            "rules", "hooks", "variables", "mcpServers",
+        }
         c = load(".cursor-plugin/plugin.json")
         claude = manifest()
+        self.assertLessEqual(set(c), cursor_fields)
+        self.assertLessEqual(set(c["author"]), {"name", "email"})
+        self.assertEqual(c["author"]["name"], claude["author"]["name"])
         self.assertEqual(c["name"], "local-business-leads")
         self.assertEqual(c["displayName"], DISPLAY_NAME)
-        for key in ("version", "description", "author", "homepage", "repository",
-                    "license", "keywords", "privacyPolicyUrl"):
+        for key in ("version", "description", "homepage", "repository",
+                    "license", "keywords"):
             with self.subTest(key=key):
                 self.assertEqual(c[key], claude[key])
         self.assertEqual(c["mcpServers"], {"places": {"type": "http", "url": MCP_URL}})
         for path in c["skills"]:
             self.assertTrue((ROOT / path / "SKILL.md").is_file())
-        self.assertTrue((ROOT / c["icon"]).is_file())
+        self.assertTrue((ROOT / c["logo"]).is_file())
 
     def test_readme_kiro_link_installs_the_places_server(self):
         from urllib.parse import parse_qs, urlparse
