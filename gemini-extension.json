@@ -1,0 +1,12 @@
+{
+  "name": "local-business-leads",
+  "version": "0.3.0",
+  "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
+  "contextFileName": "plugins/local-business-leads/skills/local-business-leads/SKILL.md",
+  "mcpServers": {
+    "places": {
+      "type": "http",
+      "url": "https://api.voygr.tech/places/mcp"
+    }
+  }
+}
