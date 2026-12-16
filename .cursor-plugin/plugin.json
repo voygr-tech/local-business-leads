@@ -1,0 +1,34 @@
+{
+  "name": "local-business-leads",
+  "displayName": "VOYGR: Local Business Leads",
+  "version": "0.3.0",
+  "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
+  "author": {
+    "name": "VOYGR"
+  },
+  "homepage": "https://github.com/voygr-tech/local-business-leads",
+  "repository": "https://github.com/voygr-tech/local-business-leads",
+  "license": "MIT",
+  "keywords": [
+    "local-business-leads",
+    "lead-generation",
+    "lead-list",
+    "sales-prospecting",
+    "b2b-leads",
+    "small-business-leads",
+    "business-owner",
+    "email-finder",
+    "phone-numbers",
+    "contact-enrichment"
+  ],
+  "logo": "./plugins/local-business-leads/.claude-plugin/icon.png",
+  "skills": [
+    "./plugins/local-business-leads/skills/local-business-leads"
+  ],
+  "mcpServers": {
+    "places": {
+      "type": "http",
+      "url": "https://api.voygr.tech/places/mcp"
+    }
+  }
+}
