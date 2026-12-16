@@ -29,7 +29,8 @@ gemini extensions install https://github.com/voygr-tech/local-business-leads
 ## Other clients
 
 - **GitHub Copilot (CLI and VS Code):** `plugins/local-business-leads/` is also an
-  Agent Plugins package (`plugin.json`, `mcp.json`, `skills/`).
+  Agent Plugins package (`plugin.json`, `mcp.json`, `skills/`). In Copilot CLI:
+  `copilot plugin install voygr-tech/local-business-leads:plugins/local-business-leads`.
 - **Cursor:** `.cursor-plugin/plugin.json` at the repository root.
 - **Any other MCP client:** add `https://api.voygr.tech/places/mcp` as a remote
   (Streamable HTTP) server and sign in when asked.
