@@ -11,7 +11,12 @@ DISPLAY_NAME = "VOYGR: Local Business Leads"
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
 # The prospecting plugin skill at v0.2.6, which this plugin's workflow copies.
-SOURCE_SKILL = ROOT / "tests/fixtures/prospecting-0.2.6-SKILL.md"
+# Stored as .txt so skill crawlers do not list it as a skill named "prospecting".
+SOURCE_SKILL = ROOT / "tests/fixtures/prospecting-0.2.6-SKILL.md.txt"
+SKILL_DIR = SKILL.parent
+# ClawHub reads the skill's icon from this file (openclaw/clawhub skillPresentation.ts).
+OPENAI_YAML = SKILL_DIR / "agents/openai.yaml"
+SHORT_DESCRIPTION = "Find local leads with owners"
 ALLOWED_SUFFIXES = {".md", ".json", ".png"}
 REFUSED_NAMES = {"claude.md", "claude.local.md", "agents.md"}
 TEXT_SUFFIXES = {".md", ".json"}
@@ -36,7 +41,8 @@ class TestPluginPackaging(unittest.TestCase):
         self.assertTrue(files)
         for path in files:
             with self.subTest(path=str(path.relative_to(PLUGIN))):
-                self.assertIn(path.suffix.lower(), ALLOWED_SUFFIXES)
+                if path != OPENAI_YAML:
+                    self.assertIn(path.suffix.lower(), ALLOWED_SUFFIXES)
                 self.assertNotIn(path.name.lower(), REFUSED_NAMES)
 
     def test_plugin_reads_no_local_credentials(self):
@@ -54,7 +60,8 @@ class TestPluginPackaging(unittest.TestCase):
         # fields of plugin.json; install steps and commands may not.
         address = re.compile(r"https?://|www\.|\b[\w.-]+@[\w-]+\.\w+|\b[\w-]+\.(?:tech|com|dev|io|net|org)\b")
         command = re.compile(r"(?<![\w`])/(?:mcp|plugin)\b|\binstall|\bdownload|\bnpm\b|\bcurl\b|\$[A-Z_]{2,}|\.json\b|```", re.IGNORECASE)
-        skill = SKILL.read_text()
+        # The two addresses a bare skill install needs to connect are allowed.
+        skill = SKILL.read_text().replace(MCP_URL, "").replace(REPO_URL, "")
         readme = (PLUGIN / "README.md").read_text()
         with self.subTest(file="SKILL.md"):
             self.assertIsNone(address.search(skill))
@@ -149,7 +156,8 @@ class TestPluginPackaging(unittest.TestCase):
                           skill_version,
                           json.loads((PLUGIN / "plugin.json").read_text())["version"],
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
-                          json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"]},
+                          json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
+                          json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
                          {"0.3.0"})
 
 
@@ -160,6 +168,113 @@ REPO_URL = "https://github.com/voygr-tech/local-business-leads"
 
 def load(path):
     return json.loads((ROOT / path).read_text())
+
+
+class TestSkillListings(unittest.TestCase):
+    """What skill crawlers and ClawHub/OpenClaw read from the skill folder."""
+
+    def test_only_one_skill_file_in_repo(self):
+        # agentskill.sh and similar crawlers list any SKILL.md (or other
+        # Markdown with a name: frontmatter) as a skill.
+        import subprocess
+        tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True,
+                                 text=True, check=True).stdout.splitlines()
+        skill_rel = str(SKILL.relative_to(ROOT))
+        for rel in tracked:
+            if rel == skill_rel or not rel.lower().endswith(".md"):
+                continue
+            with self.subTest(path=rel):
+                self.assertNotIn("skill", Path(rel).name.lower())
+                self.assertNotRegex((ROOT / rel).read_text(), r"\A---\s*\n(?:.*\n)*?name:")
+        self.assertIn(skill_rel, tracked)
+
+    def test_source_fixture_is_not_a_skill_file(self):
+        self.assertTrue(SOURCE_SKILL.is_file())
+        self.assertNotEqual(SOURCE_SKILL.suffix.lower(), ".md")
+        self.assertFalse((ROOT / "tests/fixtures/prospecting-0.2.6-SKILL.md").exists())
+
+    def test_openai_yaml_points_at_icon_in_skill_folder(self):
+        text = OPENAI_YAML.read_text()
+        # Only icon keys: display_name or short_description would replace the
+        # listing's name and summary.
+        lines = [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+        self.assertEqual(lines[0], "interface:")
+        keys = {}
+        for line in lines[1:]:
+            match = re.fullmatch(r'  (\w+): "\./([^"]+)"', line)
+            self.assertIsNotNone(match, line)
+            keys[match.group(1)] = match.group(2)
+        self.assertEqual(set(keys), {"icon_small", "icon_large"})
+        for key, rel in keys.items():
+            with self.subTest(key=key):
+                icon = SKILL_DIR / rel
+                self.assertTrue(icon.is_file())
+                self.assertNotIn("..", rel)
+                data = icon.read_bytes()
+                self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertLessEqual(len(data), 512 * 1024)  # ClawHub's icon limit
+
+    def test_openclaw_metadata(self):
+        frontmatter = SKILL.read_text().split("\n---\n", 1)[0]
+        block = frontmatter.split("\n  openclaw:\n", 1)[1]
+        self.assertIn(f"\n    homepage: {REPO_URL}\n", "\n" + block + "\n")
+        self.assertRegex(block, r'(?m)^    emoji: "\S+"$')
+        self.assertRegex(block, r"(?m)^    os:\n      - linux\n      - macos\n      - windows$")
+        # Browser sign-in: no key or env var to declare.
+        for field in ("requires", "primaryEnv", "envVars", "hermes"):
+            self.assertNotIn(field, frontmatter)
+
+    def test_skill_says_how_to_connect_without_plugin(self):
+        body = section(SKILL.read_text(), "## Connect without the plugin")
+        for item in (MCP_URL, "Streamable HTTP", "places", "OpenClaw", "browser"):
+            with self.subTest(item=item):
+                self.assertIn(item, body)
+
+
+class TestCodex(unittest.TestCase):
+    """Codex reads plugin.json at the plugin root and this overlay for its listing."""
+
+    def setUp(self):
+        self.c = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())
+
+    def test_identity_matches_claude(self):
+        claude = manifest()
+        for key in ("name", "version", "description", "homepage", "repository",
+                    "license", "keywords", "author"):
+            with self.subTest(key=key):
+                self.assertEqual(self.c[key], claude[key])
+
+    def test_interface(self):
+        i = self.c["interface"]
+        self.assertEqual(i["displayName"], DISPLAY_NAME)
+        self.assertEqual(i["shortDescription"], SHORT_DESCRIPTION)
+        self.assertLessEqual(len(i["shortDescription"]), 30)
+        self.assertEqual(i["developerName"], "VOYGR")
+        self.assertEqual(i["privacyPolicyURL"], "https://voygr.tech/privacy-policy/")
+        self.assertTrue(i["websiteURL"].startswith("https://"))
+        self.assertTrue(i["longDescription"])
+        self.assertTrue(i["capabilities"])
+        # Codex keeps at most 3 prompts of up to 512 characters.
+        self.assertTrue(1 <= len(i["defaultPrompt"]) <= 3)
+        for prompt in i["defaultPrompt"]:
+            self.assertLessEqual(len(prompt), 512)
+        for key in ("composerIcon", "logo"):
+            with self.subTest(key=key):
+                self.assertTrue(i[key].startswith("./"))
+                self.assertTrue((PLUGIN / i[key]).is_file())
+
+    def test_skills_and_mcp(self):
+        self.assertEqual(self.c["skills"], "./skills/")
+        self.assertTrue((PLUGIN / self.c["skills"] / manifest()["name"] / "SKILL.md").is_file())
+        self.assertEqual(self.c["mcpServers"], {"places": {"type": "http", "url": MCP_URL}})
+
+    def test_readme_codex_install(self):
+        readme = (ROOT / "README.md").read_text()
+        for line in ("codex plugin marketplace add voygr-tech/local-business-leads",
+                     "codex plugin add local-business-leads@voygr",
+                     "codex mcp login places"):
+            with self.subTest(line=line):
+                self.assertIn(line, readme)
 
 
 class TestOtherClients(unittest.TestCase):
@@ -197,7 +312,8 @@ class TestOtherClients(unittest.TestCase):
         self.assertEqual(g["name"], "local-business-leads")
         self.assertEqual(g["version"], manifest()["version"])
         self.assertEqual(g["description"], manifest()["description"])
-        self.assertEqual(g["mcpServers"], {"places": {"type": "http", "url": MCP_URL}})
+        # Gemini CLI picks Streamable HTTP from httpUrl; url alone means SSE.
+        self.assertEqual(g["mcpServers"], {"places": {"httpUrl": MCP_URL}})
         self.assertNotIn("settings", g)  # browser sign-in, no API key
         self.assertTrue((ROOT / g["contextFileName"]).resolve() == SKILL.resolve())
 

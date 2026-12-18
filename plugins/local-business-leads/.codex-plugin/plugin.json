@@ -1,0 +1,52 @@
+{
+  "name": "local-business-leads",
+  "version": "0.3.0",
+  "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
+  "author": {
+    "name": "VOYGR",
+    "url": "https://voygr.tech"
+  },
+  "homepage": "https://github.com/voygr-tech/local-business-leads",
+  "repository": "https://github.com/voygr-tech/local-business-leads",
+  "license": "MIT",
+  "keywords": [
+    "local-business-leads",
+    "lead-generation",
+    "lead-list",
+    "sales-prospecting",
+    "b2b-leads",
+    "small-business-leads",
+    "business-owner",
+    "email-finder",
+    "phone-numbers",
+    "contact-enrichment"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "VOYGR: Local Business Leads",
+    "shortDescription": "Find local leads with owners",
+    "longDescription": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
+    "developerName": "VOYGR",
+    "category": "Productivity",
+    "capabilities": [
+      "Find local businesses",
+      "Find owners, emails and phones",
+      "Export lead lists"
+    ],
+    "websiteURL": "https://github.com/voygr-tech/local-business-leads",
+    "privacyPolicyURL": "https://voygr.tech/privacy-policy/",
+    "defaultPrompt": [
+      "How many plumbers are there in San Francisco?",
+      "Build me a list of 10 coffee shops in Austin, TX.",
+      "For 5 jewelry stores in Austin, TX, find out who owns each one and get the owner's business email."
+    ],
+    "composerIcon": "./.claude-plugin/icon.png",
+    "logo": "./.claude-plugin/icon.png"
+  },
+  "mcpServers": {
+    "places": {
+      "type": "http",
+      "url": "https://api.voygr.tech/places/mcp"
+    }
+  }
+}
