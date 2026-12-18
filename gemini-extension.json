@@ -5,8 +5,7 @@
   "contextFileName": "plugins/local-business-leads/skills/local-business-leads/SKILL.md",
   "mcpServers": {
     "places": {
-      "type": "http",
-      "url": "https://api.voygr.tech/places/mcp"
+      "httpUrl": "https://api.voygr.tech/places/mcp"
     }
   }
 }

@@ -6,6 +6,13 @@ compatibility: Uses the VOYGR places MCP tools that this plugin connects, after 
 metadata:
   version: "0.3.0"
   author: voygr-tech
+  openclaw:
+    emoji: "📇"
+    homepage: https://github.com/voygr-tech/local-business-leads
+    os:
+      - linux
+      - macos
+      - windows
 ---
 
 # VOYGR: Local Business Leads
@@ -26,6 +33,16 @@ create one on the VOYGR website first.
 
 Do not ask the user for an API key, and do not look for one in files or
 environment variables. Do not call the VOYGR HTTP API directly.
+
+## Connect without the plugin
+
+If this skill was added on its own, for example from ClawHub in OpenClaw, the
+`places_*` tools exist only after the user connects the server. Ask the user
+to add a remote MCP server named `places` with the address
+https://api.voygr.tech/places/mcp, Streamable HTTP transport and OAuth
+sign-in. In OpenClaw that is Settings, then MCP; other hosts have a similar
+MCP settings page. The user then signs in to their VOYGR account in the
+browser when the host asks, and the tools appear. No API key is needed.
 
 ## Workflow
 
