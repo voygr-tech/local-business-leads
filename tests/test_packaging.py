@@ -7,6 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
+DIRECTORY_TAGLINE = ("Find US local businesses by type and city, with the owner's name, "
+                     "business email and phone number.")
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -424,8 +426,25 @@ class TestClaudeDirectory(unittest.TestCase):
                          "regenerate claude-directory's SKILL.md from the main skill")
 
     def test_manifest_matches_main_manifest(self):
-        self.assertEqual(json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text()),
-                         manifest())
+        # Only the description differs: the directory shows it as the
+        # listing's tagline (Eng Lead, VOYG-1438 01a29003).
+        directory = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
+        main = manifest()
+        self.assertEqual({k: v for k, v in directory.items() if k != "description"},
+                         {k: v for k, v in main.items() if k != "description"})
+
+    def test_listing_tagline(self):
+        directory = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(directory["description"], DIRECTORY_TAGLINE)
+        self.assertLessEqual(len(DIRECTORY_TAGLINE), 200)
+
+    def test_listing_shows_the_approved_name(self):
+        # The directory portal shows displayName, or "Local Business Leads"
+        # without it; the approved name keeps "VOYGR:" (VOYG-1408, 01a2832a).
+        for path in (DIRECTORY / ".claude-plugin/plugin.json",
+                     ROOT / "plugins/local-business-leads/.claude-plugin/plugin.json"):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertEqual(json.loads(path.read_text())["displayName"], DISPLAY_NAME)
 
     def test_text_has_no_web_addresses_or_commands(self):
         address = re.compile(r"https?://|www\.|\b[\w-]+\.(?:tech|com|dev|io|net|org)\b")
