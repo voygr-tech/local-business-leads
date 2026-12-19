@@ -234,6 +234,15 @@ class TestSkillListings(unittest.TestCase):
             with self.subTest(word=word):
                 self.assertIn(word, tags)
 
+    def test_description_carries_search_phrases(self):
+        # Gemini's gallery and Claude's search match text in the description
+        # (VOYG-1438 study: Leads was missing for "lead generation" and "prospecting").
+        for path in ("gemini-extension.json", "plugins/local-business-leads/.claude-plugin/plugin.json"):
+            description = json.loads((ROOT / path).read_text())["description"]
+            for phrase in ("local business leads", "lead generation", "prospecting"):
+                with self.subTest(path=path, phrase=phrase):
+                    self.assertIn(phrase, description)
+
     def test_keywords_match_across_manifests(self):
         # Copilot and Cursor build category filters from keywords.
         expected = manifest()["keywords"]

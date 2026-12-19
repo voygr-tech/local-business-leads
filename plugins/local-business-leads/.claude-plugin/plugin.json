@@ -1,6 +1,6 @@
 {
   "name": "local-business-leads",
-  "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
+  "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number: local business leads for lead generation and prospecting. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
   "version": "0.3.2",
   "author": { "name": "VOYGR", "url": "https://voygr.tech" },
   "homepage": "https://github.com/voygr-tech/local-business-leads",
