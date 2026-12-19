@@ -1,7 +1,7 @@
 {
   "name": "local-business-leads",
   "displayName": "VOYGR: Local Business Leads",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
   "author": {
     "name": "VOYGR"
@@ -19,7 +19,12 @@
     "business-owner",
     "email-finder",
     "phone-numbers",
-    "contact-enrichment"
+    "contact-enrichment",
+    "prospecting",
+    "business-leads",
+    "local-business",
+    "owner-email",
+    "csv-export"
   ],
   "logo": "./plugins/local-business-leads/.claude-plugin/icon.png",
   "skills": [
