@@ -179,14 +179,18 @@ class TestSkillListings(unittest.TestCase):
         import subprocess
         tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True,
                                  text=True, check=True).stdout.splitlines()
-        skill_rel = str(SKILL.relative_to(ROOT))
+        # The one exception is the Claude directory copy, which Claude needs as a
+        # SKILL.md; it has the same name and description, so crawlers show the
+        # same listing rather than a misnamed one.
+        allowed = {str(SKILL.relative_to(ROOT)),
+                   "claude-directory/skills/local-business-leads/SKILL.md"}
         for rel in tracked:
-            if rel == skill_rel or not rel.lower().endswith(".md"):
+            if rel in allowed or not rel.lower().endswith(".md"):
                 continue
             with self.subTest(path=rel):
                 self.assertNotIn("skill", Path(rel).name.lower())
                 self.assertNotRegex((ROOT / rel).read_text(), r"\A---\s*\n(?:.*\n)*?name:")
-        self.assertIn(skill_rel, tracked)
+        self.assertTrue(allowed <= set(tracked))
 
     def test_source_fixture_is_not_a_skill_file(self):
         self.assertTrue(SOURCE_SKILL.is_file())
@@ -394,6 +398,65 @@ class TestOtherClients(unittest.TestCase):
         self.assertIn("https://voygr.tech/privacy-policy/", readme)
         self.assertIn("support@voygr.tech", readme)
         self.assertTrue(readme.startswith(f"# {DISPLAY_NAME}\n"))
+
+
+DIRECTORY = ROOT / "claude-directory"
+
+
+def directory_skill_from_main():
+    """The main skill without the OpenClaw metadata and the ClawHub connect steps."""
+    text = SKILL.read_text()
+    text = re.sub(r"\n  openclaw:\n(?:    .*\n)+", "\n", text)
+    return re.sub(r"## Connect without the plugin\n.*?(?=## )", "", text, flags=re.S)
+
+
+class TestClaudeDirectory(unittest.TestCase):
+    """claude-directory/ is the folder submitted to Claude's plugin directory.
+
+    Anthropic's policy check refused PlaceCall 6.5.6 for "commands or web
+    addresses in the plugin's text" (VOYG-1312), so this copy carries no
+    addresses in its text. Links stay in plugin.json's link fields.
+    """
+
+    def test_skill_matches_main_skill(self):
+        self.assertEqual((DIRECTORY / "skills/local-business-leads/SKILL.md").read_text(),
+                         directory_skill_from_main(),
+                         "regenerate claude-directory's SKILL.md from the main skill")
+
+    def test_manifest_matches_main_manifest(self):
+        self.assertEqual(json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text()),
+                         manifest())
+
+    def test_text_has_no_web_addresses_or_commands(self):
+        address = re.compile(r"https?://|www\.|\b[\w-]+\.(?:tech|com|dev|io|net|org)\b")
+        command = re.compile(r"(?<![\w`])/(?:mcp|plugin)\b|\binstall|\bnpm\b|\bcurl\b|```", re.IGNORECASE)
+        files = list(DIRECTORY.rglob("*.md"))
+        self.assertEqual(len(files), 3)
+        for path in files:
+            # The opt-out address is a legal requirement, not a web address.
+            text = path.read_text().replace("support@voygr.tech", "")
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertIsNone(address.search(text))
+                self.assertIsNone(command.search(text))
+
+    def test_readme_keeps_disclosures(self):
+        readme = (DIRECTORY / "README.md").read_text()
+        self.assertTrue(readme.startswith(f"# {DISPLAY_NAME}\n"))
+        for item in ("publicly available sources", "legitimate interest",
+                     "support@voygr.tech", "privacy policy", "third-party AI models",
+                     "currently run by"):
+            with self.subTest(item=item):
+                self.assertIn(item, readme)
+
+    def test_icon_and_license(self):
+        icon = DIRECTORY / manifest()["icon"]
+        self.assertEqual(icon.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertTrue((DIRECTORY / "LICENSE.md").is_file())
+
+    def test_main_skill_still_has_connect_steps(self):
+        # ClawHub's copy needs the address; only the directory copy drops it.
+        self.assertIn(MCP_URL, section(SKILL.read_text(), "## Connect without the plugin"))
+        self.assertNotIn(MCP_URL, directory_skill_from_main())
 
 
 if __name__ == "__main__":
