@@ -7,8 +7,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
-DIRECTORY_TAGLINE = ("Find US local businesses by type and city, with the owner's name, "
-                     "business email and phone number.")
+# The listing description in the Claude directory: 150-180 characters like
+# PlaceCall's connector (verb first, what each row holds, one concrete job;
+# Eng Lead, VOYG-1438 01a291cf).
+DIRECTORY_TAGLINE = ("Find US local businesses by type and city. Each lead has the owner's "
+                     "name, business email, phone number, open or closed status and hours. "
+                     "Example: list dentists in Austin, TX.")
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -160,7 +164,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.2"})
+                         {"0.3.3"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -436,7 +440,12 @@ class TestClaudeDirectory(unittest.TestCase):
     def test_listing_tagline(self):
         directory = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(directory["description"], DIRECTORY_TAGLINE)
-        self.assertLessEqual(len(DIRECTORY_TAGLINE), 200)
+        self.assertGreaterEqual(len(DIRECTORY_TAGLINE), 150)
+        self.assertLessEqual(len(DIRECTORY_TAGLINE), 180)
+        self.assertTrue(DIRECTORY_TAGLINE.startswith("Find "))
+        for word in ("owner", "email", "phone"):
+            with self.subTest(word=word):
+                self.assertIn(word, DIRECTORY_TAGLINE)
 
     def test_listing_shows_the_approved_name(self):
         # The directory portal shows displayName, or "Local Business Leads"

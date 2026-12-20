@@ -1,8 +1,8 @@
 {
   "name": "local-business-leads",
   "displayName": "VOYGR: Local Business Leads",
-  "description": "Find US local businesses by type and city, with the owner's name, business email and phone number.",
-  "version": "0.3.2",
+  "description": "Find US local businesses by type and city. Each lead has the owner's name, business email, phone number, open or closed status and hours. Example: list dentists in Austin, TX.",
+  "version": "0.3.3",
   "author": {
     "name": "VOYGR",
     "url": "https://voygr.tech"
