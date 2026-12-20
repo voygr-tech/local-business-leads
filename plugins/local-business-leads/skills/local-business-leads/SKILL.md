@@ -1,10 +1,10 @@
 ---
 name: local-business-leads
-description: Use when finding US local businesses by city or category, building lead lists, importing a US business CSV, or enriching a saved list with owners, contacts, open/closed status, hours, or custom research fields.
+description: Find local business leads with owners, emails and phones, for lead generation and prospecting. Use when finding US local businesses by city or category, building lead lists, importing a US business CSV, or enriching a saved list with owners, contacts, open/closed status, hours, or custom research fields.
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.0"
+  version: "0.3.2"
   author: voygr-tech
   openclaw:
     emoji: "📇"
@@ -13,6 +13,7 @@ metadata:
       - linux
       - macos
       - windows
+    tags: [local-business-leads, lead-generation, prospecting, business-leads, lead-list, local-business, owner-email, phone-numbers, sales, b2b-leads]
 ---
 
 # VOYGR: Local Business Leads

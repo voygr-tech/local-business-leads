@@ -131,7 +131,7 @@ class TestPluginPackaging(unittest.TestCase):
                         "## Presenting results", "## Limits"):
             with self.subTest(section=heading):
                 self.assertEqual(section(plugin, heading), section(source, heading))
-        self.assertRegex(plugin, r"(?m)^description: Use when finding US local businesses")
+        self.assertRegex(plugin, r"(?m)^description: Find local business leads.* Use when finding US local businesses")
 
 
     def test_no_generated_files_tracked(self):
@@ -158,7 +158,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.0"})
+                         {"0.3.2"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -223,6 +223,42 @@ class TestSkillListings(unittest.TestCase):
         # Browser sign-in: no key or env var to declare.
         for field in ("requires", "primaryEnv", "envVars", "hermes"):
             self.assertNotIn(field, frontmatter)
+
+    def test_openclaw_tags_cover_search_phrases(self):
+        # ClawHub search matches tags; the top-listing study (VOYG-1438, Dec 2026)
+        # found Leads 29th for "lead generation" and 41st for "prospecting".
+        block = SKILL.read_text().split("\n---\n", 1)[0].split("\n  openclaw:\n", 1)[1]
+        tags = re.search(r"(?m)^    tags: \[([^\]]*)\]$", block).group(1).split(", ")
+        self.assertEqual(len(tags), len(set(tags)))
+        for word in ("local-business-leads", "lead-generation", "prospecting"):
+            with self.subTest(word=word):
+                self.assertIn(word, tags)
+
+    def test_description_carries_search_phrases(self):
+        # Gemini's gallery and Claude's search match text in the description
+        # (VOYG-1438 study: Leads was missing for "lead generation" and "prospecting").
+        for path in ("gemini-extension.json", "plugins/local-business-leads/.claude-plugin/plugin.json"):
+            description = json.loads((ROOT / path).read_text())["description"]
+            for phrase in ("local business leads", "lead generation", "prospecting"):
+                with self.subTest(path=path, phrase=phrase):
+                    self.assertIn(phrase, description)
+
+    def test_keywords_match_across_manifests(self):
+        # Copilot and Cursor build category filters from keywords.
+        expected = manifest()["keywords"]
+        self.assertEqual(len(expected), len(set(expected)))
+        for word in ("prospecting", "lead-generation", "local-business-leads"):
+            with self.subTest(word=word):
+                self.assertIn(word, expected)
+        paths = {
+            ".claude-plugin/marketplace.json": lambda d: d["plugins"][0]["keywords"],
+            ".cursor-plugin/plugin.json": lambda d: d["keywords"],
+            "plugins/local-business-leads/plugin.json": lambda d: d["keywords"],
+            "plugins/local-business-leads/.codex-plugin/plugin.json": lambda d: d["keywords"],
+        }
+        for path, get in paths.items():
+            with self.subTest(path=path):
+                self.assertEqual(get(json.loads((ROOT / path).read_text())), expected)
 
     def test_skill_says_how_to_connect_without_plugin(self):
         body = section(SKILL.read_text(), "## Connect without the plugin")
