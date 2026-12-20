@@ -43,6 +43,9 @@ The VOYGR file is never changed. The output is a new file next to it.
      number that is not 10 digits after that is left exactly as it is. Count
      those and report the count.
    - Websites: store the domain only (no scheme, `www.` or path), lowercase.
+     A website on a shared host from `references/dedupe.md` (a facebook.com
+     page, a wixsite.com site) keeps its full URL instead, because the domain
+     alone would point at the host, not the business.
 6. **Drop duplicates.** Follow `references/dedupe.md` against the committed
    CRM export: a row is a duplicate when its domain matches, or when its name
    and street and postal code match. Keep a row that has the same name but a

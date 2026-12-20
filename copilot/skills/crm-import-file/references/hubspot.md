@@ -9,7 +9,8 @@ Company file (the default):
 | VOYGR column | HubSpot header |
 |---|---|
 | `name` | `Company name` |
-| `website` (as a domain) | `Company domain name` |
+| `website` (as a domain; left empty for a shared host) | `Company domain name` |
+| `website` (full URL) | `Website URL` |
 | `phone` (E.164) | `Phone number` |
 | `address` | `Street address` |
 | `city` | `City` |

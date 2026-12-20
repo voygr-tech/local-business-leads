@@ -22,9 +22,16 @@ TERMINAL = {"completed", "failed", "cancelled"}
 class VoygrError(Exception):
     """An error response. Carries the fields every VOYGR error body has."""
 
-    def __init__(self, status, body):
+    def __init__(self, status, body, retry_after=None):
         body = body if isinstance(body, dict) else {}
         self.status = status
+        # Seconds to wait before retrying a 429: the Retry-After header, or
+        # retry_after_seconds in the body (BATCH_CONCURRENCY_LIMIT). None if neither.
+        wait = retry_after if retry_after is not None else body.get("retry_after_seconds")
+        try:
+            self.retry_after = float(wait) if wait is not None else None
+        except (TypeError, ValueError):
+            self.retry_after = None
         self.code = body.get("code")
         self.message = body.get("message")
         self.request_id = body.get("request_id")
@@ -55,7 +62,7 @@ def _request(method, path, body=None, headers=None):
             parsed = json.loads(err.read())
         except ValueError:
             parsed = {}
-        raise VoygrError(err.code, parsed) from None
+        raise VoygrError(err.code, parsed, err.headers.get("Retry-After") if err.headers else None) from None
 
 
 def enrich(place: dict) -> dict:
@@ -105,7 +112,7 @@ def read_results(job: dict) -> list[dict]:
 Notes for the port:
 
 - `wait_for_job` waits 2, 4, 8, 16, 30, 30, ... seconds. A job that fails returns its body (`status` `failed`, with `error` and `error_code`); check it before reading results. A timeout does not cancel the job: call `DELETE /v1/jobs/{batch_id}` if the user wants it stopped.
-- Handle `VoygrError` where the code runs: branch on `err.status` and `err.code`, never on `message`. For 429, wait the `Retry-After` header (or `retry_after_seconds` for `BATCH_CONCURRENCY_LIMIT`) before retrying. The reference does not retry on its own, so the caller decides how much spend a retry may cause.
+- Handle `VoygrError` where the code runs: branch on `err.status` and `err.code`, never on `message`. For 429, wait `err.retry_after` seconds (the `Retry-After` header, or `retry_after_seconds` for `BATCH_CONCURRENCY_LIMIT`) before retrying. The reference does not retry on its own, so the caller decides how much spend a retry may cause.
 - Every attribute value can be null. Check `value` and `abstain_reason` before using it.
 
 ## test_voygr_client.py
@@ -113,7 +120,9 @@ Notes for the port:
 The tests use `unittest.mock` to replace `_request` and `time.sleep`, so they need no key and no network.
 
 ```python
+import io
 import unittest
+import urllib.error
 from unittest import mock
 
 import voygr_client as v
@@ -159,6 +168,20 @@ class TestClient(unittest.TestCase):
     def test_error_body_becomes_voygr_error(self):
         err = v.VoygrError(402, {"code": "FREE_API_CREDITS_USED", "message": "m", "request_id": "r1"})
         self.assertEqual((err.status, err.code, err.request_id), (402, "FREE_API_CREDITS_USED", "r1"))
+
+    def test_429_keeps_retry_after(self):
+        body = io.BytesIO(b'{"code": "RATE_LIMIT_ERROR", "message": "m", "request_id": "r2"}')
+        err = urllib.error.HTTPError(v.BASE_URL + "/v1/enrich", 429, "Too Many Requests",
+                                     {"Retry-After": "7"}, body)
+        with mock.patch.dict(v.os.environ, {"VOYGR_API_KEY": "test"}), \
+                mock.patch.object(v.urllib.request, "urlopen", side_effect=err):
+            with self.assertRaises(v.VoygrError) as caught:
+                v.enrich({"poi_name": "A", "attributes": ["phone"]})
+        self.assertEqual((caught.exception.status, caught.exception.retry_after), (429, 7.0))
+
+    def test_retry_after_seconds_from_body(self):
+        err = v.VoygrError(429, {"code": "BATCH_CONCURRENCY_LIMIT", "retry_after_seconds": 12})
+        self.assertEqual(err.retry_after, 12.0)
 
     def test_missing_key_is_refused(self):
         with mock.patch.dict(v.os.environ, {}, clear=True):

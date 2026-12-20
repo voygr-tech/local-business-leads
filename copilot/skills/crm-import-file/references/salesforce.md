@@ -12,7 +12,7 @@ Account file (the default):
 |---|---|
 | `name` | `Name` |
 | `phone` (E.164) | `Phone` |
-| `website` (as a domain) | `Website` |
+| `website` (as a domain; the full URL for a shared host) | `Website` |
 | `address` | `BillingStreet` |
 | `city` | `BillingCity` |
 | `state` | `BillingState` |
