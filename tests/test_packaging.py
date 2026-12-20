@@ -10,12 +10,7 @@ DISPLAY_NAME = "VOYGR: Local Business Leads"
 # The listing description in the Claude directory. Top listings there use most
 # of the 500-character limit, so this one carries the search terms people use
 # (Yarik, VOYG-1438 01a291f8).
-DIRECTORY_TAGLINE = ("Find local business leads in the US, with the owner's name, business email and phone "
-                     'number for each, from 16M+ places. Search by type and city, then add any detail you sell '
-                     'on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery '
-                     'apps, seating capacity, private event space, or your own question in plain English. '
-                     'Build B2B lead lists for sales prospecting and lead generation, and export a CSV for '
-                     'your CRM. Public sources only; anyone listed can ask to be removed.')
+DIRECTORY_TAGLINE = 'Find local business leads in the US, with owner names, business emails and phone numbers, from 16M+ places. Search by type and city, then add any detail you sell on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, or your own question in plain English. Build B2B lead lists for sales prospecting and lead generation, and export a CSV for your CRM. Anyone listed can ask to be removed.'
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -288,10 +283,23 @@ class TestCodex(unittest.TestCase):
 
     def test_identity_matches_claude(self):
         claude = manifest()
-        for key in ("name", "version", "description", "homepage", "repository",
+        for key in ("name", "version", "homepage", "repository",
                     "license", "keywords", "author"):
             with self.subTest(key=key):
                 self.assertEqual(self.c[key], claude[key])
+
+    def test_description_has_no_pricing_line(self):
+        # OpenAI's listing rules allow no pricing in the copy (Eng Lead, VOYG-1438 01a29276).
+        claude = manifest()["description"]
+        pricing = " Completed lookups can be charged without an answer."
+        self.assertIn(pricing, claude)
+        expected = claude.replace(pricing, "")
+        for key, value in (("description", self.c["description"]),
+                           ("longDescription", self.c["interface"]["longDescription"])):
+            with self.subTest(key=key):
+                self.assertEqual(value, expected)
+                self.assertNotIn("charged", value)
+                self.assertNotIn("credit", value.lower())
 
     def test_interface(self):
         i = self.c["interface"]

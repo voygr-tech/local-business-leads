@@ -1,7 +1,7 @@
 {
   "name": "local-business-leads",
   "displayName": "VOYGR: Local Business Leads",
-  "description": "Find local business leads in the US, with the owner's name, business email and phone number for each, from 16M+ places. Search by type and city, then add any detail you sell on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, or your own question in plain English. Build B2B lead lists for sales prospecting and lead generation, and export a CSV for your CRM. Public sources only; anyone listed can ask to be removed.",
+  "description": "Find local business leads in the US, with owner names, business emails and phone numbers, from 16M+ places. Search by type and city, then add any detail you sell on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, or your own question in plain English. Build B2B lead lists for sales prospecting and lead generation, and export a CSV for your CRM. Anyone listed can ask to be removed.",
   "version": "0.3.3",
   "author": {
     "name": "VOYGR",
