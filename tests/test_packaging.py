@@ -260,6 +260,46 @@ class TestCopilotPackage(unittest.TestCase):
                 with self.subTest(path=str(path.relative_to(COPILOT)), needle=needle):
                     self.assertNotIn(needle, text)
 
+    def test_enrich_skill_uses_only_public_endpoints(self):
+        known = set(json.loads((ROOT / "tests/fixtures/openapi-paths.json").read_text()))
+        pattern = re.compile(r"/(?:v1|signup)[\w/{}-]*")
+        files = [p for p in (COPILOT / "skills/add-voygr-enrich-to-your-app").rglob("*")
+                 if p.is_file() and p.suffix == ".md"]
+        self.assertGreaterEqual(len(files), 3)
+        seen = set()
+        for path in files:
+            for found in pattern.findall(path.read_text()):
+                with self.subTest(path=path.name, endpoint=found):
+                    self.assertIn(found.rstrip("/"), known)
+                seen.add(found.rstrip("/"))
+        self.assertLessEqual({"/v1/validate", "/v1/enrich", "/v1/jobs/validate", "/v1/jobs/enrich",
+                              "/v1/jobs/{batch_id}", "/v1/usage", "/v1/pricing", "/signup",
+                              "/signup/verify"}, seen)
+
+    def test_enrich_client_reference_has_timeout(self):
+        text = (COPILOT / "skills/add-voygr-enrich-to-your-app/references/python-client.md").read_text()
+        self.assertIn("timeout_s", text)
+        self.assertIn("30", text)
+        for name in ("def enrich(", "def validate(", "def submit_enrich_job(", "def wait_for_job("):
+            with self.subTest(name=name):
+                self.assertIn(name, text)
+        self.assertIn("VOYGR_API_KEY", text)
+        self.assertIn("unittest.mock", text)
+
+    def test_enrich_skill_keeps_key_out_of_code_and_separates_mcp(self):
+        _, body = frontmatter(COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md")
+        for needle in ("never hard-code", ".env", "find-local-business-leads",
+                       "enrich-a-csv-in-this-repo", "references/api.md", "references/python-client.md"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, body.lower() if needle == "never hard-code" else body)
+
+    def test_each_skill_says_how_to_start(self):
+        # Table: skill folder -> text its SKILL.md must contain. Later tasks add rows.
+        starts = {"add-voygr-enrich-to-your-app": "/signup"}
+        for name, needle in starts.items():
+            with self.subTest(skill=name):
+                self.assertIn(needle, (COPILOT / "skills" / name / "SKILL.md").read_text())
+
 
 class TestSkillListings(unittest.TestCase):
     """What skill crawlers and ClawHub/OpenClaw read from the skill folder."""
