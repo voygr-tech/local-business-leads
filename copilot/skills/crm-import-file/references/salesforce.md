@@ -6,18 +6,25 @@ Account and Contact field names from the Salesforce field reference, so the
 wizard can match them. Show the user the mapping screen's result before they
 confirm the import.
 
-| VOYGR column | Salesforce header | Object |
-|---|---|---|
-| `name` | `Name` | Account |
-| `phone` (E.164) | `Phone` | Account |
-| `website` (as a domain) | `Website` | Account |
-| `address` | `BillingStreet` | Account |
-| `city` | `BillingCity` | Account |
-| `state` | `BillingState` | Account |
-| `zip` | `BillingPostalCode` | Account |
-| first word of `owner_name` | `FirstName` | Contact |
-| rest of `owner_name` | `LastName` | Contact |
-| `email` | `Email` | Contact |
+Account file (the default):
+
+| VOYGR column | Salesforce header |
+|---|---|
+| `name` | `Name` |
+| `phone` (E.164) | `Phone` |
+| `website` (as a domain) | `Website` |
+| `address` | `BillingStreet` |
+| `city` | `BillingCity` |
+| `state` | `BillingState` |
+| `zip` | `BillingPostalCode` |
+
+Contact file (only when the user asks for contacts; add the account `Name` too):
+
+| VOYGR column | Salesforce header |
+|---|---|
+| first word of the first person in `owners` | `FirstName` |
+| rest of the first person's name | `LastName` |
+| `email` | `Email` |
 
 Notes:
 
@@ -25,7 +32,7 @@ Notes:
   account file by default; write contacts to a second file
   (`<name>.salesforce-contacts-import.csv`) only when the user asks, and
   include the account `Name` there so they can be matched.
-- Contact `LastName` is required. Skip a contact row with no owner name.
+- Contact `LastName` is required. Skip a contact row with no owner.
 
 Source gap, to be checked by the user: when this file was written, Salesforce's
 help and developer pages returned a 403 or a script-only shell to automated

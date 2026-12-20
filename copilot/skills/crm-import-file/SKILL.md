@@ -27,13 +27,15 @@ The VOYGR file is never changed. The output is a new file next to it.
    or the CRM export, list them and ask which. Read both header rows and row
    counts.
 3. **Read the VOYGR CSV.** Its columns are `name`, `address`, `city`, `state`,
-   `zip`, `phone`, `website`, and, where VOYGR found them, `owner_name` and
-   `email`. If the headers differ, match them the way the
-   `enrich-a-csv-in-this-repo` skill does (`references/columns.md` there) and
-   ask when a header is unclear.
+   `zip`, `phone`, `website`, and, where VOYGR found them, `owners` and
+   `email`. If the headers differ, match them with the alias table in
+   `../enrich-a-csv-in-this-repo/references/columns.md` (it also lists
+   `owners` and `email`), and ask when a header is unclear.
 4. **Map the columns.** Use the table in the CRM reference. Show the mapping
-   and ask the user to confirm it. Split `owner_name` into first word and
-   the rest for the first and last name columns. Leave contact columns blank
+   and ask the user to confirm it. Split `owners` into first word and
+   the rest for the first and last name columns. If an `owners` cell lists
+   several people, use the first one only, and tell the user that the others
+   were left out. Leave contact columns blank
    when the row has none; never invent an owner or an email.
 5. **Clean the values.**
    - Phones: convert US numbers to E.164, `+1` followed by 10 digits. Drop

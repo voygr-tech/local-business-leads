@@ -1,4 +1,4 @@
-name,address,city,state,zip,phone,website,owner_name,email
+name,address,city,state,zip,phone,website,owners,email
 Bright Dental,10 Elm Street,Austin,TX,78701,(512) 555-0101,https://brightdental.example/,Dana Lee,dana@brightdental.example
 Acme Plumbing,55 Pine Road,Austin,TX,78702,512-555-0102,https://www.acmeplumbing.example/home/,Sam Ortiz,sam@acmeplumbing.example
 Corner Hardware,7 Oak Avenue,Dallas,TX,75201,+1 214 555 0103,cornerhardware.example,,

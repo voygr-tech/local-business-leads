@@ -15,7 +15,7 @@ Write code that calls the VOYGR REST API from the user's own application: enrich
 
 Use it when the developer wants VOYGR data inside their own code, for example "add VOYGR enrichment to my signup flow" or "validate the places in my database every night".
 
-Do not use it for the user's own lookups in chat. Those go through this plugin's MCP tools: use the `find-local-business-leads` workflow (the local-business-leads skill) to find businesses, or `enrich-a-csv-in-this-repo` to fill in a file. Never call this REST API yourself to answer the user's question, and never run the code you write against the live API without the opt-in in step 5.
+Do not use it for the user's own lookups in chat. Those go through this plugin's MCP tools: use the `local-business-leads` skill to find businesses, or `enrich-a-csv-in-this-repo` to fill in a file. Never call this REST API yourself to answer the user's question, and never run the code you write against the live API without the opt-in in step 5.
 
 ## Before you start
 
@@ -49,14 +49,19 @@ Treat every value as possibly null. An attribute can come back empty with an `ab
 
 ## Getting a key
 
-Without a key, only `GET /v1/pricing` and signup work. To get a free key for the user:
+Without a key, only `GET /v1/pricing` and signup work. To get a free key for the user, use the emailed-key path by default. The key goes to their inbox and never passes through you.
 
-1. Ask for their email address, and tell them VOYGR will email them a 6-digit code.
-2. `POST /signup` with `{"email": "...", "delivery": "code"}`. The response has a `verification_id`. A code works for 10 minutes.
-3. Ask the user for the code. `POST /signup/verify` with `{"verification_id": "...", "code": "..."}`. Entering the code accepts the API Terms, so say so first.
-4. The `api_key` in the response is shown once. Tell the user to put it in their own environment as `VOYGR_API_KEY` (a `.env` file that is gitignored is fine). Do not write it into any file for them, do not echo it back, and do not paste it into code.
+1. Ask for their email address.
+2. Show them the VOYGR API Terms (https://voygr.tech/terms) and Privacy Policy (https://voygr.tech/privacy-policy), and tell them that continuing accepts both. Only after that, `POST /signup` with `{"email": "...", "delivery": "email_key", "terms_presented": true}`. Never set `terms_presented` to true without showing them first.
+3. The response never contains a key. Tell the user to open the email and put the key in their own environment as `VOYGR_API_KEY` (a `.env` file that is gitignored is fine). Do not ask them to paste it into the chat, and do not write it into any file for them.
+4. If the address already has an account, VOYGR sends no new key. Tell the user to recover theirs at https://api.voygr.tech/recover.
 
-If they would rather not do this through you, `delivery` `email_key` emails the key to them instead. Either way, an address that already has an account gets its key replaced by `/signup/verify`; warn them before verifying.
+Use the agent-receives-key path only if the user explicitly asks for it (for example, they cannot reach the inbox from this machine):
+
+1. Warn them first: if the address already has an account, `/signup/verify` replaces its key and the old key stops working.
+2. `POST /signup` with `{"email": "...", "delivery": "code"}`. VOYGR emails a 6-digit code, and the response has a `verification_id`. A code works for 10 minutes. Entering the code accepts the API Terms, so say so first.
+3. Ask the user for the code. `POST /signup/verify` with `{"verification_id": "...", "code": "..."}`.
+4. The `api_key` in the response is shown once and is not emailed. Give it to the user once, in your reply, so they can put it in `VOYGR_API_KEY` themselves. Never write it to any file or code, never log it, and never repeat it again.
 
 ## What to tell the user at the end
 

@@ -13,6 +13,8 @@ the user which column to use. Never guess.
 | `zip` | zip, zip code, zipcode, postal code, postcode |
 | `phone` | phone, phone number, telephone, tel, mobile, main phone, contact phone |
 | `website` | website, web site, url, site, domain, homepage, web address |
+| `owners` | owners, owner, owner name, owner names, contact name |
+| `email` | email, email address, e-mail, contact email |
 
 ## Fields that can be filled
 

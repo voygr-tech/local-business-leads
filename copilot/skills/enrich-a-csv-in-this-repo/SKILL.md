@@ -55,8 +55,8 @@ environment variables. Do not call the VOYGR HTTP API directly.
    the chosen fields for every row with `places_rows` (free): pass `limit=200`
    and follow `cursor` until it runs out, so the report can tell new values
    from unchanged ones. Then get the quote and the user's approval as Spending
-   credits says, and only then call `places_fill` with the `list_id`, the
-   `fields` and `rows="empty_only"`, so only empty cells are filled and the
+   credits says, and only then call `places_fill` with the `confirm_token`. The
+   arguments are the `list_id`, the `fields` and `rows="empty_only"`, so only empty cells are filled and the
    user's own values stay as they are. Fill every row with `rows="all"` only
    when the user asks to replace existing values; before the quote, say that
    it will replace the values they already have.
@@ -112,8 +112,10 @@ environment variables. Do not call the VOYGR HTTP API directly.
    value; Voygr gives none.
 8. **Export.** Call `places_export` with the `list_id` for a CSV link (it
    works for 10 minutes). To export only the rows where one column was
-   filled, pass that column as `filled_only_column`. Give the user the link
-   and ask them to open it and save the downloaded file into the repository,
+   filled, pass that column as `filled_only_column`. That export has fewer rows, so
+   it is not the complete enriched file: have the user save it under a
+   different name, `<name>.<column>-only.csv`, and export the full list too.
+   Give the user the link and ask them to open it and save the downloaded file into the repository,
    in the same folder as the original, as `<name>.enriched.csv`, where `<name>`
    is the original file name without `.csv`. Tell them the exact path, for
    example `data/leads.csv` becomes `data/leads.enriched.csv`.
@@ -131,13 +133,16 @@ environment variables. Do not call the VOYGR HTTP API directly.
 `places_fill` and `places_check` cost credits. Every such call asks first,
 whatever it costs:
 
-1. Call `places_fill` or `places_check` without `confirm_token`. Nothing is
-   spent: the server answers `needs_confirmation` with its credit quote.
+1. Call `places_fill` or `places_check` without `confirm_token`. The server
+   answers `needs_confirmation` with its credit quote, and nothing is spent.
+   If the answer is anything other than `needs_confirmation`, the server
+   already ran the call: report the charge with `places_credits` and stop. Do
+   not call again.
 2. Show the user that quote word for word, with the row count and fields.
    Never work out an estimate or a price yourself, and never round or
    restate the server's numbers.
-3. Only after the user agrees, call again with the same arguments and the
-   `confirm_token` from that answer.
+3. Only after the user agrees, call `places_fill` again with the same arguments and the
+   `confirm_token` from that answer (the same for `places_check`).
 4. If the user declines or says no, stop. Do not send the token, and leave
    the list as it is. If the server asks again, ask the user again.
 

@@ -5,6 +5,21 @@ both sides the same way, then apply the match rule. The reference
 implementation is `tests/crm_dedupe.py` in the plugin's repository; this text
 and that code say the same thing.
 
+## Columns to read from the CRM export
+
+Match the CRM export's headers case-insensitively. These are the same headers
+as in `hubspot.md` and `salesforce.md`. If a header is missing or unclear, ask
+the user which column to use; do not guess.
+
+| Field | HubSpot | Salesforce |
+|---|---|---|
+| name | `Company name` | `Name` |
+| domain | `Company domain name` | `Website` |
+| street | `Street address` | `BillingStreet` |
+| zip | `Postal code` | `BillingPostalCode` |
+
+The VOYGR file's own columns are `name`, `website`, `address` and `zip`.
+
 ## `normalize_name`
 
 1. Lowercase.
@@ -53,10 +68,21 @@ and that code say the same thing.
 
 A VOYGR row is a duplicate, and is dropped, when either holds:
 
-- its normalized domain equals a CRM row's normalized domain, and is not blank;
+- its normalized domain equals a CRM row's normalized domain, is not blank,
+  and is not a shared host (see below);
 - its normalized name equals a CRM row's, and its normalized street+postal
   code equals that CRM row's, and neither is blank.
 
 Anything else is kept. The same name with a different postal code is a
 different place and is kept. Record the reason for each drop (`domain` or
 `name+address`) and the CRM row that matched.
+
+## Shared hosts
+
+Many local businesses list a social page or a site-builder page as their
+website, so the same host says nothing about who owns it. Never match by domain
+when the domain is one of these hosts or a subdomain of one (for example
+`m.facebook.com` or `joes.wixsite.com`): `facebook.com`, `instagram.com`,
+`yelp.com`, `linktr.ee`, `google.com`, `sites.google.com`, `business.site`,
+`wixsite.com`, `squarespace.com`, `godaddysites.com`, `square.site`. Rows on
+these hosts can still match by name and address.

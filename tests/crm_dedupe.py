@@ -10,6 +10,21 @@ USPS = {"street": "st", "avenue": "ave", "road": "rd", "boulevard": "blvd",
         "drive": "dr", "lane": "ln", "court": "ct", "suite": "ste",
         "north": "n", "south": "s", "east": "e", "west": "w"}
 
+# CRM-export headers, matched case-insensitively. Same table as dedupe.md.
+CRM_HEADERS = {
+    "name": ("Company name", "Name"),
+    "domain": ("Company domain name", "Website"),
+    "street": ("Street address", "BillingStreet"),
+    "zip": ("Postal code", "BillingPostalCode"),
+}
+SHARED_HOSTS = ("facebook.com", "instagram.com", "yelp.com", "linktr.ee", "google.com",
+                "sites.google.com", "business.site", "wixsite.com", "squarespace.com",
+                "godaddysites.com", "square.site")
+
+
+def is_shared_host(domain: str) -> bool:
+    return any(domain == h or domain.endswith("." + h) for h in SHARED_HOSTS)
+
 
 def normalize_name(s: str) -> str:
     s = re.sub(r"['’]", "", s.lower())
@@ -31,24 +46,25 @@ def normalize_address(street: str, zip_code: str) -> str:
 
 
 def _get(row: dict, *keys: str) -> str:
-    return next((row[k] for k in keys if row.get(k)), "")
+    low = {k.lower(): v for k, v in row.items()}
+    return next((low[k.lower()] for k in keys if low.get(k.lower())), "")
 
 
 def _keys(row: dict):
     """(domain, name, address) keys of a VOYGR row or a HubSpot/Salesforce export row."""
-    return (normalize_domain(_get(row, "website", "Company domain name", "Website")),
-            normalize_name(_get(row, "name", "Company name", "Account Name")),
-            normalize_address(_get(row, "address", "Street address", "Billing Street"),
-                              _get(row, "zip", "Postal code", "Billing Zip/Postal Code")))
+    h = CRM_HEADERS
+    return (normalize_domain(_get(row, "website", *h["domain"])),
+            normalize_name(_get(row, "name", *h["name"])),
+            normalize_address(_get(row, "address", *h["street"]), _get(row, "zip", *h["zip"])))
 
 
 def find_duplicates(voygr_rows: list[dict], crm_rows: list[dict]) -> list[int]:
     crm = [_keys(r) for r in crm_rows]
-    domains = {d for d, _, _ in crm if d}
+    domains = {d for d, _, _ in crm if d and not is_shared_host(d)}
     places = {(n, a) for _, n, a in crm if n and a}
     out = []
     for i, row in enumerate(voygr_rows):
         d, n, a = _keys(row)
-        if (d and d in domains) or (n and a and (n, a) in places):
+        if (d and not is_shared_host(d) and d in domains) or (n and a and (n, a) in places):
             out.append(i)
     return out

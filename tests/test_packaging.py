@@ -278,19 +278,42 @@ class TestCopilotPackage(unittest.TestCase):
                               "/v1/jobs/{batch_id}", "/v1/usage", "/v1/pricing", "/signup",
                               "/signup/verify"}, seen)
 
-    def test_enrich_client_reference_has_timeout(self):
+    def test_enrich_client_reference_runs_its_own_tests(self):
+        import os, subprocess, tempfile
         text = (COPILOT / "skills/add-voygr-enrich-to-your-app/references/python-client.md").read_text()
-        self.assertIn("timeout_s", text)
-        self.assertIn("30", text)
-        for name in ("def enrich(", "def validate(", "def submit_enrich_job(", "def wait_for_job("):
-            with self.subTest(name=name):
-                self.assertIn(name, text)
-        self.assertIn("VOYGR_API_KEY", text)
-        self.assertIn("unittest.mock", text)
+        blocks = re.findall(r"```python\n(.*?)```", text, re.S)
+        self.assertEqual(len(blocks), 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "voygr_client.py").write_text(blocks[0])
+            (tmp / "test_voygr_client.py").write_text(blocks[1])
+            guard = tmp / "guard"
+            guard.mkdir()
+            (guard / "sitecustomize.py").write_text(
+                "import socket\n"
+                "def _no(*a, **k):\n    raise RuntimeError('network used in test')\n"
+                "socket.socket.connect = _no\nsocket.getaddrinfo = _no\n")
+            env = {k: v for k, v in os.environ.items() if k != "VOYGR_API_KEY"}
+            env["PYTHONPATH"] = str(guard)
+            r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(tmp), "-t", str(tmp)],
+                               cwd=tmp, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertRegex(r.stderr, r"Ran [1-9]\d* tests?")
+
+    def test_enrich_signup_defaults_to_emailed_key(self):
+        text = (COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md").read_text()
+        self.assertNotIn("Either way", text)
+        section = text.split("## Getting a key")[1]
+        self.assertLess(section.index("email_key"), section.index('"delivery": "code"'))
+        self.assertLess(section.index("API Terms"), section.index("terms_presented"))
+        for needle in ("/recover", "no new key", "explicitly asks", "once", "/signup/verify"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+        self.assertLess(section.index("/recover"), section.index("explicitly asks"))
 
     def test_enrich_skill_keeps_key_out_of_code_and_separates_mcp(self):
         _, body = frontmatter(COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md")
-        for needle in ("never hard-code", ".env", "find-local-business-leads",
+        for needle in ("never hard-code", ".env", "`local-business-leads` skill",
                        "enrich-a-csv-in-this-repo", "references/api.md", "references/python-client.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, body.lower() if needle == "never hard-code" else body)
@@ -322,6 +345,10 @@ class TestCopilotPackage(unittest.TestCase):
         # The quote and approval must come before the call instruction.
         self.assertLess(text.index("get the quote and the user's approval"),
                         text.index("only then call `places_fill`"))
+        flat = " ".join(text.split())
+        self.assertIn("call `places_fill` again with the same arguments and the `confirm_token`", flat)
+        self.assertIn("anything other than `needs_confirmation`", flat)
+        self.assertIn("`places_credits`", flat.split("## Spending credits")[1])
         self.assertIn("pass `limit=200`\n   and follow `cursor`", text)
         self.assertIn('rows="empty_only"', text)
 
@@ -380,19 +407,75 @@ class TestCrmDedupe(unittest.TestCase):
         self.assertEqual(find_duplicates(v, c), [])
         self.assertEqual(find_duplicates([], c), [])
 
+    def test_shared_host_domains_do_not_match(self):
+        from crm_dedupe import find_duplicates
+        crm = [{"Company name": "Other Biz", "Company domain name": "https://facebook.com/otherbiz",
+                "Street address": "9 Elm St", "Postal code": "10001"}]
+        for site in ("https://facebook.com/joespizza", "https://m.facebook.com/joespizza",
+                     "joes.wixsite.com/pizza"):
+            v = [{"name": "Joe's Pizza", "website": site, "address": "1 Main St", "zip": "90210"}]
+            with self.subTest(site=site):
+                self.assertEqual(find_duplicates(v, crm), [])
+        # Same business on a shared host still matches by name and address.
+        same = [{"name": "Other Biz", "website": "facebook.com/other", "address": "9 Elm Street", "zip": "10001"}]
+        self.assertEqual(find_duplicates(same, crm), [0])
+
+    def test_shared_host_helper(self):
+        from crm_dedupe import is_shared_host
+        for d in ("facebook.com", "m.facebook.com", "sites.google.com", "x.square.site"):
+            self.assertTrue(is_shared_host(d), d)
+        for d in ("notfacebook.com", "acme.com", "facebook.com.evil.example", ""):
+            self.assertFalse(is_shared_host(d), d)
+
+    def test_salesforce_headers_and_case_insensitive(self):
+        from crm_dedupe import find_duplicates
+        v = [{"name": "Acme Plumbing", "website": "", "address": "55 Pine Road", "zip": "78702"}]
+        sf = [{"name": "ACME PLUMBING INC", "WEBSITE": "", "billingstreet": "55 Pine Rd",
+               "BILLINGPOSTALCODE": "78702-1111"}]
+        self.assertEqual(find_duplicates(v, sf), [0])
+
+    def dedupe_tables(self):
+        text = (CRM_SKILL / "references/dedupe.md").read_text()
+        rows = re.findall(r"(?m)^\| (name|domain|street|zip) \| `([^`]+)` \| `([^`]+)` \|$", text)
+        return text, {f: (h, s) for f, h, s in rows}
+
+    def test_crm_header_table_matches_references_and_code(self):
+        import crm_dedupe
+        _, table = self.dedupe_tables()
+        self.assertEqual(table, {k: v for k, v in crm_dedupe.CRM_HEADERS.items()})
+        for crm, idx in (("hubspot", 0), ("salesforce", 1)):
+            ref = (CRM_SKILL / f"references/{crm}.md").read_text()
+            for field, headers in table.items():
+                with self.subTest(crm=crm, field=field):
+                    self.assertRegex(ref, rf"(?m)^\| .* \| `{re.escape(headers[idx])}` \|$")
+
+    def test_shared_hosts_listed_in_reference(self):
+        import crm_dedupe
+        text = (CRM_SKILL / "references/dedupe.md").read_text().split("## Shared hosts")[1]
+        for h in crm_dedupe.SHARED_HOSTS:
+            with self.subTest(host=h):
+                self.assertIn(f"`{h}`", text)
+
     def test_crm_dedupe_matches_reference_text(self):
         import crm_dedupe
         text = (CRM_SKILL / "references/dedupe.md").read_text()
         for fn in ("normalize_name", "normalize_domain", "normalize_address", "find_duplicates"):
             with self.subTest(fn=fn):
-                self.assertIn(fn, text)
+                self.assertIn(f"`{fn}`", text)
                 self.assertTrue(callable(getattr(crm_dedupe, fn)))
-        for step in ("inc", "llc", "co", "www.", "USPS"):
-            with self.subTest(step=step):
+        steps = ("1. Lowercase.\n2. Delete apostrophes (`Joe's` becomes `joes`); turn every other punctuation\n"
+                 "   mark into a space.\n3. Drop the words `inc`, `llc` and `co`.\n4. Collapse runs of spaces.",
+                 "1. Lowercase and trim.\n2. Strip the scheme (`https://`).\n"
+                 "3. Strip everything from the first `/`, `?` or `#`.\n4. Strip a leading `www.`.",
+                 "1. Lowercase the street, remove punctuation, collapse whitespace.",
+                 "3. Append the first five digits of the postal code.")
+        for step in steps:
+            with self.subTest(step=step[:30]):
                 self.assertIn(step, text)
-        for abbr in crm_dedupe.USPS.values():
-            with self.subTest(abbr=abbr):
-                self.assertIn(f"`{abbr}`", text)
+        self.assertEqual(crm_dedupe.SUFFIXES, {"inc", "llc", "co"})
+        for word, abbr in crm_dedupe.USPS.items():
+            with self.subTest(word=word):
+                self.assertRegex(text, rf"(?m)^\| {word} \| `{abbr}` \|$")
 
     def test_crm_skill_is_local_only(self):
         text = "".join(p.read_text() for p in CRM_SKILL.rglob("*.md"))
