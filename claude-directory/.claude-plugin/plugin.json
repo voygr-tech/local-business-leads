@@ -1,7 +1,7 @@
 {
   "name": "local-business-leads",
   "displayName": "VOYGR: Local Business Leads",
-  "description": "Find US local businesses by type and city. Each lead has the owner's name, business email, phone number, open or closed status and hours. Example: list dentists in Austin, TX.",
+  "description": "Local business leads for lead generation and sales prospecting: find US businesses by type and city from 16M+ places, and get each owner's name, business email and phone number, plus website, address, open or closed status and hours. Build B2B lead lists of dentists, restaurants, contractors, salons or any local category, see the count and cost before you spend, and export a CSV for your CRM. Contacts come from public sources, and anyone listed can ask to be removed.",
   "version": "0.3.3",
   "author": {
     "name": "VOYGR",

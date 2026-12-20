@@ -7,12 +7,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
-# The listing description in the Claude directory: 150-180 characters like
-# PlaceCall's connector (verb first, what each row holds, one concrete job;
-# Eng Lead, VOYG-1438 01a291cf).
-DIRECTORY_TAGLINE = ("Find US local businesses by type and city. Each lead has the owner's "
-                     "name, business email, phone number, open or closed status and hours. "
-                     "Example: list dentists in Austin, TX.")
+# The listing description in the Claude directory. Top listings there use most
+# of the 500-character limit, so this one carries the search terms people use
+# (Yarik, VOYG-1438 01a291f8).
+DIRECTORY_TAGLINE = ('Local business leads for lead generation and sales prospecting: find US businesses by type '
+                     "and city from 16M+ places, and get each owner's name, business email and phone number, "
+                     'plus website, address, open or closed status and hours. Build B2B lead lists of dentists, '
+                     'restaurants, contractors, salons or any local category, see the count and cost before you '
+                     'spend, and export a CSV for your CRM. Contacts come from public sources, and anyone listed '
+                     'can ask to be removed.')
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -440,12 +443,12 @@ class TestClaudeDirectory(unittest.TestCase):
     def test_listing_tagline(self):
         directory = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(directory["description"], DIRECTORY_TAGLINE)
-        self.assertGreaterEqual(len(DIRECTORY_TAGLINE), 150)
-        self.assertLessEqual(len(DIRECTORY_TAGLINE), 180)
-        self.assertTrue(DIRECTORY_TAGLINE.startswith("Find "))
-        for word in ("owner", "email", "phone"):
+        self.assertGreaterEqual(len(DIRECTORY_TAGLINE), 350)
+        self.assertLessEqual(len(DIRECTORY_TAGLINE), 500)
+        for word in ("local business leads", "lead generation", "prospecting", "owner",
+                     "email", "phone", "CSV", "removed"):
             with self.subTest(word=word):
-                self.assertIn(word, DIRECTORY_TAGLINE)
+                self.assertIn(word.lower(), DIRECTORY_TAGLINE.lower())
 
     def test_listing_shows_the_approved_name(self):
         # The directory portal shows displayName, or "Local Business Leads"
