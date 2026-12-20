@@ -10,12 +10,12 @@ DISPLAY_NAME = "VOYGR: Local Business Leads"
 # The listing description in the Claude directory. Top listings there use most
 # of the 500-character limit, so this one carries the search terms people use
 # (Yarik, VOYG-1438 01a291f8).
-DIRECTORY_TAGLINE = ('Local business leads for lead generation and sales prospecting: find US businesses by type '
-                     "and city from 16M+ places, and get each owner's name, business email and phone number, "
-                     'plus website, address, open or closed status and hours. Build B2B lead lists of dentists, '
-                     'restaurants, contractors, salons or any local category, see the count and cost before you '
-                     'spend, and export a CSV for your CRM. Contacts come from public sources, and anyone listed '
-                     'can ask to be removed.')
+DIRECTORY_TAGLINE = ("Find local business leads in the US, with the owner's name, business email and phone "
+                     'number for each, from 16M+ places. Search by type and city, then add any detail you sell '
+                     'on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery '
+                     'apps, seating capacity, private event space, or your own question in plain English. '
+                     'Build B2B lead lists for sales prospecting and lead generation, and export a CSV for '
+                     'your CRM. Public sources only; anyone listed can ask to be removed.')
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -446,7 +446,7 @@ class TestClaudeDirectory(unittest.TestCase):
         self.assertGreaterEqual(len(DIRECTORY_TAGLINE), 350)
         self.assertLessEqual(len(DIRECTORY_TAGLINE), 500)
         for word in ("local business leads", "lead generation", "prospecting", "owner",
-                     "email", "phone", "CSV", "removed"):
+                     "email", "phone", "CSV", "removed", "plain English", "POS"):
             with self.subTest(word=word):
                 self.assertIn(word.lower(), DIRECTORY_TAGLINE.lower())
 
