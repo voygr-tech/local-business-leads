@@ -168,10 +168,97 @@ class TestPluginPackaging(unittest.TestCase):
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 AGENT_PLUGINS_MCP = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 REPO_URL = "https://github.com/voygr-tech/local-business-leads"
+COPILOT = ROOT / "copilot"
+COPILOT_SKILLS = ["local-business-leads", "add-voygr-enrich-to-your-app",
+                  "enrich-a-csv-in-this-repo", "crm-import-file"]
 
 
 def load(path):
     return json.loads((ROOT / path).read_text())
+
+
+def frontmatter(path):
+    import yaml
+    m = re.match(r"^---\n(.*?)\n---\n", path.read_text(), re.S)
+    assert m, f"{path} has no frontmatter"
+    return yaml.safe_load(m.group(1)), path.read_text()[m.end():]
+
+
+class TestCopilotPackage(unittest.TestCase):
+    """The copilot/ Agent Plugins package for GitHub Copilot's catalog."""
+
+    def skill_files(self):
+        return [COPILOT / "skills" / n / "SKILL.md" for n in COPILOT_SKILLS]
+
+    def text_files(self):
+        return [p for p in COPILOT.rglob("*") if p.is_file() and p.suffix in {".md", ".json"}]
+
+    def test_manifest(self):
+        m = load("copilot/plugin.json")
+        allowed = {"$schema", "name", "version", "description", "author", "homepage",
+                   "repository", "license", "keywords", "extensions"}
+        self.assertLessEqual(set(m), allowed)
+        self.assertEqual(m["$schema"], AGENT_PLUGINS)
+        self.assertEqual(m["name"], "local-business-leads")
+        self.assertEqual(m["version"], "0.4.0")
+        self.assertTrue(m["description"].startswith("4 workflow skills ("))
+        self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
+        self.assertTrue(6 <= len(m["keywords"]) <= 10)
+        for word in m["keywords"]:
+            self.assertRegex(word, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+        main = manifest()
+        for key in ("author", "homepage", "repository", "license"):
+            with self.subTest(key=key):
+                self.assertEqual(m[key], main[key])
+
+    def test_mcp_json(self):
+        self.assertEqual(load("copilot/mcp.json"),
+                         {"$schema": AGENT_PLUGINS_MCP,
+                          "mcpServers": {"places": {"type": "streamable-http", "url": MCP_URL}}})
+
+    def test_skill_folders(self):
+        self.assertEqual(sorted(p.name for p in (COPILOT / "skills").iterdir()),
+                         sorted(COPILOT_SKILLS))
+        for name in COPILOT_SKILLS:
+            with self.subTest(skill=name):
+                meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
+                self.assertEqual(meta["name"], name)
+
+    def test_find_leads_is_main_skill(self):
+        main_meta, main_body = frontmatter(SKILL)
+        meta, body = frontmatter(COPILOT / "skills/local-business-leads/SKILL.md")
+        self.assertEqual(body, main_body)
+        for key in ("name", "description", "license", "compatibility"):
+            with self.subTest(key=key):
+                self.assertEqual(meta[key], main_meta[key])
+        self.assertNotIn("openclaw", meta["metadata"])
+        self.assertEqual((COPILOT / "skills/local-business-leads/assets/icon.png").read_bytes(),
+                         (SKILL_DIR / "icon.png").read_bytes())
+
+    def test_skill_limits(self):
+        for path in self.skill_files():
+            with self.subTest(path=path.parent.name):
+                self.assertLess(len(path.read_text().splitlines()), 500)
+                meta, _ = frontmatter(path)
+                for key, value in meta["metadata"].items():
+                    self.assertIsInstance(value, str, key)
+
+    def test_banned_copy(self):
+        for path in self.text_files():
+            text = path.read_text().lower()
+            for phrase in ("public sources only", "verified data", "cited sources", "for each lead"):
+                with self.subTest(path=str(path.relative_to(COPILOT)), phrase=phrase):
+                    self.assertNotIn(phrase, text)
+
+    def test_only_skill_2_mentions_api_key(self):
+        skill2 = COPILOT / "skills/add-voygr-enrich-to-your-app"
+        for path in self.text_files():
+            if skill2 in path.parents:
+                continue
+            text = path.read_text()
+            for needle in ("X-API-Key", "os.environ", "$VOYGR"):
+                with self.subTest(path=str(path.relative_to(COPILOT)), needle=needle):
+                    self.assertNotIn(needle, text)
 
 
 class TestSkillListings(unittest.TestCase):
@@ -187,7 +274,8 @@ class TestSkillListings(unittest.TestCase):
         # SKILL.md; it has the same name and description, so crawlers show the
         # same listing rather than a misnamed one.
         allowed = {str(SKILL.relative_to(ROOT)),
-                   "claude-directory/skills/local-business-leads/SKILL.md"}
+                   "claude-directory/skills/local-business-leads/SKILL.md",
+                   *(f"copilot/skills/{n}/SKILL.md" for n in COPILOT_SKILLS)}
         for rel in tracked:
             if rel in allowed or not rel.lower().endswith(".md"):
                 continue

@@ -40,9 +40,9 @@ gemini extensions install https://github.com/voygr-tech/local-business-leads
 
 ## Other clients
 
-- **GitHub Copilot (CLI and VS Code):** `plugins/local-business-leads/` is also an
+- **GitHub Copilot (CLI and VS Code):** `copilot/` is an
   Agent Plugins package (`plugin.json`, `mcp.json`, `skills/`). In Copilot CLI:
-  `copilot plugin install voygr-tech/local-business-leads:plugins/local-business-leads`.
+  `copilot plugin install voygr-tech/local-business-leads:copilot`.
 - **Cursor:** `.cursor-plugin/plugin.json` at the repository root.
 - **OpenClaw (ClawHub skill):** the skill alone carries no server. Add the
   server below in Settings, then MCP, with OAuth sign-in.
@@ -63,6 +63,8 @@ is stored anywhere.
   GitHub Copilot's marketplace. It holds Markdown, JSON and PNG files,
   plus the skill's `agents/openai.yaml`, which gives ClawHub and Codex its icon.
   `.codex-plugin/plugin.json` there is the Codex listing.
+- `copilot/`: the Agent Plugins package for GitHub Copilot's catalog: the find-leads
+  skill plus three workflow skills.
 - `claude-directory/`: the copy submitted to Claude's plugin directory. Its
   text has no web addresses or commands, which Claude's policy check refuses;
   tests keep it in sync with the main plugin. Submissions track a
