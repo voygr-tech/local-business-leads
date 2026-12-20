@@ -295,10 +295,38 @@ class TestCopilotPackage(unittest.TestCase):
 
     def test_each_skill_says_how_to_start(self):
         # Table: skill folder -> text its SKILL.md must contain. Later tasks add rows.
-        starts = {"add-voygr-enrich-to-your-app": "/signup"}
+        starts = {"add-voygr-enrich-to-your-app": "/signup",
+                  "local-business-leads": "create one on the VOYGR website first",
+                  "enrich-a-csv-in-this-repo": "create one on the VOYGR website first"}
         for name, needle in starts.items():
             with self.subTest(skill=name):
                 self.assertIn(needle, (COPILOT / "skills" / name / "SKILL.md").read_text())
+
+    def enrich_csv_text(self):
+        return (COPILOT / "skills/enrich-a-csv-in-this-repo/SKILL.md").read_text()
+
+    def test_enrich_csv_skill_never_overwrites(self):
+        text = self.enrich_csv_text()
+        self.assertIn("never overwrite", text.lower())
+        self.assertIn("<name>.enriched.csv", text)
+        self.assertRegex(text.lower(), r"ask[^.]*before replacing")
+
+    def test_enrich_csv_skill_quotes_before_fill(self):
+        text = self.enrich_csv_text()
+        for tool in ("places_upload_link", "places_fill", "places_check", "places_rows", "places_export"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, text)
+        # The quote and approval must come before the call instruction.
+        self.assertLess(text.index("get the quote and the user's approval"),
+                        text.index("only then call `places_fill`"))
+        self.assertIn("pass `limit=200`\n   and follow `cursor`", text)
+        self.assertIn('rows="empty_only"', text)
+
+    def test_enrich_csv_columns_lists_aliases(self):
+        text = (COPILOT / "skills/enrich-a-csv-in-this-repo/references/columns.md").read_text()
+        for field in ("name", "address", "city", "state", "zip", "phone", "website"):
+            with self.subTest(field=field):
+                self.assertRegex(text, rf"(?m)^\|\s*`{field}`\s*\|")
 
 
 class TestSkillListings(unittest.TestCase):
