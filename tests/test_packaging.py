@@ -1,10 +1,12 @@
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
 # The listing description in the Claude directory. Top listings there use most
@@ -297,7 +299,8 @@ class TestCopilotPackage(unittest.TestCase):
         # Table: skill folder -> text its SKILL.md must contain. Later tasks add rows.
         starts = {"add-voygr-enrich-to-your-app": "/signup",
                   "local-business-leads": "create one on the VOYGR website first",
-                  "enrich-a-csv-in-this-repo": "create one on the VOYGR website first"}
+                  "enrich-a-csv-in-this-repo": "create one on the VOYGR website first",
+                  "crm-import-file": "a VOYGR export CSV and a CRM export, both committed in this repository"}
         for name, needle in starts.items():
             with self.subTest(skill=name):
                 self.assertIn(needle, (COPILOT / "skills" / name / "SKILL.md").read_text())
@@ -327,6 +330,87 @@ class TestCopilotPackage(unittest.TestCase):
         for field in ("name", "address", "city", "state", "zip", "phone", "website"):
             with self.subTest(field=field):
                 self.assertRegex(text, rf"(?m)^\|\s*`{field}`\s*\|")
+
+
+CRM_FIXTURES = ROOT / "tests/fixtures/crm"
+CRM_SKILL = COPILOT / "skills/crm-import-file"
+
+
+def read_csv(path):
+    import csv
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+class TestCrmDedupe(unittest.TestCase):
+    """Skill 4: the dedupe rule in references/dedupe.md, run on committed fixtures."""
+
+    def test_crm_dedupe_fixture(self):
+        from crm_dedupe import find_duplicates
+        voygr = read_csv(CRM_FIXTURES / "voygr_export.csv")
+        crm = read_csv(CRM_FIXTURES / "hubspot_export.csv")
+        self.assertEqual((len(voygr), len(crm)), (8, 5))
+        self.assertEqual(find_duplicates(voygr, crm), [1, 4, 6])
+
+    def test_near_miss_is_in_crm_and_kept(self):
+        from crm_dedupe import find_duplicates
+        voygr = read_csv(CRM_FIXTURES / "voygr_export.csv")
+        crm = read_csv(CRM_FIXTURES / "hubspot_export.csv")
+        self.assertIn("Sunrise Bakery", [r["name"] for r in voygr])
+        self.assertIn("Sunrise Bakery", [r["Company name"] for r in crm])
+        kept = set(range(len(voygr))) - set(find_duplicates(voygr, crm))
+        self.assertIn(3, kept)
+        self.assertEqual(voygr[3]["name"], "Sunrise Bakery")
+
+    def test_normalizers(self):
+        from crm_dedupe import normalize_address, normalize_domain, normalize_name
+        self.assertEqual(normalize_name("Joe's Pizza, LLC"), "joes pizza")
+        self.assertEqual(normalize_name("Acme Co."), "acme")
+        self.assertEqual(normalize_name(""), "")
+        self.assertEqual(normalize_domain("https://www.Acme.com/about/"), "acme.com")
+        self.assertEqual(normalize_domain("acme.com"), "acme.com")
+        self.assertEqual(normalize_domain(""), "")
+        self.assertEqual(normalize_address("123  Main Street", "90210-1234"), "123 main st 90210")
+        self.assertEqual(normalize_address("", "90210"), "")
+
+    def test_empty_domains_and_blank_rows_never_match(self):
+        from crm_dedupe import find_duplicates
+        v = [{"name": "", "website": "", "address": "", "zip": ""}]
+        c = [{"Company name": "", "Company domain name": "", "Street address": "", "Postal code": ""}]
+        self.assertEqual(find_duplicates(v, c), [])
+        self.assertEqual(find_duplicates([], c), [])
+
+    def test_crm_dedupe_matches_reference_text(self):
+        import crm_dedupe
+        text = (CRM_SKILL / "references/dedupe.md").read_text()
+        for fn in ("normalize_name", "normalize_domain", "normalize_address", "find_duplicates"):
+            with self.subTest(fn=fn):
+                self.assertIn(fn, text)
+                self.assertTrue(callable(getattr(crm_dedupe, fn)))
+        for step in ("inc", "llc", "co", "www.", "USPS"):
+            with self.subTest(step=step):
+                self.assertIn(step, text)
+        for abbr in crm_dedupe.USPS.values():
+            with self.subTest(abbr=abbr):
+                self.assertIn(f"`{abbr}`", text)
+
+    def test_crm_skill_is_local_only(self):
+        text = "".join(p.read_text() for p in CRM_SKILL.rglob("*.md"))
+        self.assertNotRegex(text, r"places_\w+")
+        self.assertNotIn("/v1/", text)
+
+    def test_crm_skill_steps(self):
+        text = (CRM_SKILL / "SKILL.md").read_text()
+        for needle in ("E.164", "+1", "<name>.<crm>-import.csv", "references/hubspot.md",
+                       "references/salesforce.md", "references/dedupe.md", "kept", "dropped"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_crm_references_cite_docs(self):
+        for name in ("hubspot", "salesforce"):
+            text = (CRM_SKILL / f"references/{name}.md").read_text()
+            with self.subTest(crm=name):
+                self.assertRegex(text, r"https://\S+")
 
 
 class TestSkillListings(unittest.TestCase):
