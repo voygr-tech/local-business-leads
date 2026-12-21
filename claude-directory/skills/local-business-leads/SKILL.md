@@ -4,7 +4,7 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.4"
+  version: "0.3.5"
   author: voygr-tech
 ---
 
@@ -38,8 +38,9 @@ Stay inside what the VOYGR tools return:
   tool; never swap in businesses found another way.
 - Report each row's result as the server returns it. An `unresolved` row
   stays `unresolved`, and a lookup with no answer stays no answer.
-- This skill never sends messages or email. It can export a list for the
-  user to use elsewhere.
+- This skill never sends messages or email, and never offers or asks for a
+  way to send them, such as an email connection or another plugin. It
+  offers the CSV export instead, for the user's own email tool.
 
 ## Workflow
 
