@@ -59,10 +59,14 @@ is stored anywhere.
 
 ## What's here
 
-- `plugins/local-business-leads/`: the plugin submitted to Claude's directory
-  and to GitHub Copilot's marketplace. It holds Markdown, JSON and PNG files,
+- `plugins/local-business-leads/`: the plugin for Claude Code, Codex and
+  GitHub Copilot's marketplace. It holds Markdown, JSON and PNG files,
   plus the skill's `agents/openai.yaml`, which gives ClawHub and Codex its icon.
   `.codex-plugin/plugin.json` there is the Codex listing.
+- `claude-directory/`: the copy submitted to Claude's plugin directory. Its
+  text has no web addresses or commands, which Claude's policy check refuses;
+  tests keep it in sync with the main plugin. Submissions track a
+  `directory-<version>` tag, not `main`.
 - `gemini-extension.json`: the Gemini CLI extension.
 - `.cursor-plugin/plugin.json`: the Cursor plugin.
 - `.claude-plugin/marketplace.json`: the Claude Code marketplace that installs it.
@@ -79,6 +83,7 @@ skill crawlers don't list it as a skill).
 ```
 python3 -m unittest discover -s tests -v
 claude plugin validate --profile directory --strict plugins/local-business-leads
+claude plugin validate --profile directory --strict claude-directory
 claude plugin validate .
 ```
 

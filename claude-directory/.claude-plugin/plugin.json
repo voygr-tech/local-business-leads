@@ -1,0 +1,41 @@
+{
+  "name": "local-business-leads",
+  "displayName": "VOYGR: Local Business Leads",
+  "description": "Find US local businesses by type and city, with the owner's name, business email and phone number.",
+  "version": "0.3.2",
+  "author": {
+    "name": "VOYGR",
+    "url": "https://voygr.tech"
+  },
+  "homepage": "https://github.com/voygr-tech/local-business-leads",
+  "repository": "https://github.com/voygr-tech/local-business-leads",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://voygr.tech/privacy-policy/",
+  "keywords": [
+    "local-business-leads",
+    "lead-generation",
+    "lead-list",
+    "sales-prospecting",
+    "b2b-leads",
+    "small-business-leads",
+    "business-owner",
+    "email-finder",
+    "phone-numbers",
+    "contact-enrichment",
+    "prospecting",
+    "business-leads",
+    "local-business",
+    "owner-email",
+    "csv-export"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "skills": [
+    "./skills/local-business-leads"
+  ],
+  "mcpServers": {
+    "places": {
+      "type": "http",
+      "url": "https://api.voygr.tech/places/mcp"
+    }
+  }
+}

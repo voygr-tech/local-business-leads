@@ -22,4 +22,5 @@ jobs:
           node-version: "22"
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate --profile directory --strict plugins/local-business-leads
+      - run: claude plugin validate --profile directory --strict claude-directory
       - run: claude plugin validate .
