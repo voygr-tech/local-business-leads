@@ -41,19 +41,49 @@ def manifest():
     return json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())
 
 
+# The workflow and shortlist are the 0.2.6 snapshot's, except where every paid
+# action now asks once, on the server's quote (ZBVO-452; Eng Lead, VOYG-1438
+# 01a2952e and 01a297c8).
 WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
-    ("   the tool. The MCP server can run an action under the account's confirmation\n"
-     "   limit immediately, so do not rely on it to ask first. Use `places_find` to\n",
-     "   the tool. Use `places_find` to\n"),
-    ("4. A paid tool can return `needs_confirmation` with a `confirm_token` when its\n"
+    (('2. Before `places_find`, tell the user how many places you will import and\n'
+     '   that each imported place costs credits. Get their approval before calling\n'
+     "   the tool. The MCP server can run an action under the account's confirmation\n"
+     '   limit immediately, so do not rely on it to ask first. Use `places_find` to\n'
+     '   create the list.'),
+     ('2. Before `places_find`, tell the user how many places you will import and\n'
+     '   that each imported place costs credits; the price they approve is the\n'
+     "   server's quote from step 4. Use `places_find` to create the list.")),
+    (('3. Use `places_fields` to see field and check rates. Quote the maximum for the\n'
+     "   selected rows, fields and checks, and get the user's approval before\n"
+     '   `places_fill` or `places_check`. Use'),
+     ('3. Use `places_fields` to see fields, checks and their rates. The rates explain\n'
+     '   what a field costs; agree the rows, fields and checks with the user, then\n'
+     '   run `places_fill` or `places_check` through step 4. Use')),
+    (('4. A paid tool can return `needs_confirmation` with a `confirm_token` when its\n'
      "   quote exceeds the account's MCP confirmation limit. Show the quoted cost\n"
-     "   and scope to the user. After the user confirms, call the same tool again\n"
-     "   with that token.",
-     "4. Every paid tool returns `needs_confirmation` with its quote and a\n"
-     "   `confirm_token` first; nothing is spent on that call. Show the quoted cost\n"
-     "   and scope to the user. After the user approves, call the same tool again\n"
-     "   with exactly the same arguments plus `confirm_token`, changing or adding\n"
-     "   nothing."),
+     '   and scope to the user. After the user confirms, call the same tool again\n'
+     '   with that token.'),
+     ("4. Every paid action asks the user once, on the server's quote. Call the tool\n"
+     '   without `confirm_token`: nothing is spent, and it returns\n'
+     '   `needs_confirmation` with its quote and a `confirm_token`. Show the quoted\n'
+     '   cost and scope word for word and get one approval, then call the same tool\n'
+     '   again with exactly the same arguments plus `confirm_token`, changing or\n'
+     '   adding nothing. Never ask for approval before that first call, and never\n'
+     '   work out a price yourself.')),
+    (('Quote a small pilot fill if needed, and get\n'
+     '   approval for its charge too.'),
+     ('Run a small pilot fill if needed, through\n'
+     '   Workflow step 4 like any paid action.')),
+    (('3. Show the import scope, maximum charge and available credits. Get approval,\n'
+     '   then import the approved rows.'),
+     ('3. Show the import scope and available credits, then import the rows through\n'
+     "   Workflow step 4, so the user approves the server's quote once.")),
+    (('4. Quote the fill for the actual row count and selected fields. Check the'),
+     ('4. Fill the actual rows and selected fields through Workflow step 4. Check the')),
+    (('Show\n'
+     '   the exact field description and a fresh quote, then wait for approval.'),
+     ('Show\n'
+     "   the exact field description with the server's quote, and get one approval.")),
 ]
 
 
@@ -149,16 +179,18 @@ class TestPluginPackaging(unittest.TestCase):
         source = SOURCE_SKILL.read_text()
         self.assertEqual(section(plugin, "## Sign in"),
                          section(source, "## Sign in").replace("VOYGR Prospecting", "VOYGR places"))
-        for heading in ("## Qualified prospect shortlist", "## Presenting results", "## Limits"):
+        for heading in ("## Presenting results", "## Limits"):
             with self.subTest(section=heading):
                 self.assertEqual(section(plugin, heading), section(source, heading))
-        # The workflow is the snapshot's, except the confirm step: the server
-        # asks before every paid call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e).
-        workflow = section(source, "## Workflow")
+        expected = {h: section(source, h) for h in ("## Workflow", "## Qualified prospect shortlist")}
         for old, new in WORKFLOW_CHANGES_SINCE_SNAPSHOT:
-            self.assertEqual(workflow.count(old), 1, old)
-            workflow = workflow.replace(old, new)
-        self.assertEqual(section(plugin, "## Workflow"), workflow)
+            hits = [h for h, body in expected.items() if old in body]
+            self.assertEqual(len(hits), 1, old)
+            self.assertEqual(expected[hits[0]].count(old), 1, old)
+            expected[hits[0]] = expected[hits[0]].replace(old, new)
+        for heading, body in expected.items():
+            with self.subTest(section=heading):
+                self.assertEqual(section(plugin, heading), body)
         self.assertRegex(plugin, r"(?m)^description: Find local business leads.* Use when finding US local businesses")
 
 
@@ -893,9 +925,33 @@ class TestConfirmStep(unittest.TestCase):
         for path in LEADS_SKILL_COPIES:
             with self.subTest(path=str(path.relative_to(ROOT))):
                 w = self.workflow(path)
-                self.assertRegex(w, r"(?i)every paid (tool|call) returns `needs_confirmation`")
+                self.assertRegex(w, r"(?i)every paid action asks the user once, on the server's quote")
+                self.assertRegex(w, r"(?i)without `confirm_token`: nothing is spent, and it returns `needs_confirmation`")
                 self.assertRegex(w, r"(?i)exactly the same arguments plus `confirm_token`")
                 self.assertRegex(w, r"(?i)changing or adding nothing")
+
+    def section_text(self, path, heading):
+        return " ".join(section(path.read_text(), heading).split())
+
+    def test_one_approval_on_the_servers_quote(self):
+        # Eng Lead 01a297c8: asking before the first call and again on the
+        # server's quote is two approvals for one charge, with two numbers.
+        for path in LEADS_SKILL_COPIES:
+            for heading in ("## Workflow", "## Qualified prospect shortlist"):
+                with self.subTest(path=str(path.relative_to(ROOT)), section=heading):
+                    text = self.section_text(path, heading)
+                    self.assertNotRegex(text, r"(?i)approval before (calling|`places_)")
+                    self.assertNotRegex(text, r"(?i)quote the (maximum|fill)")
+                    self.assertNotRegex(text, r"(?i)get approval(, then import| for its charge)")
+                    self.assertNotRegex(text, r"(?i)maximum charge")
+
+    def test_never_works_out_a_price(self):
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                w = self.workflow(path)
+                self.assertRegex(w, r"(?i)never work out a (total )?price yourself")
+                self.assertRegex(w, r"(?i)get one approval")
+                self.assertRegex(w, r"(?i)never ask for approval before that first call")
 
     def test_no_confirmation_limit_wording_left(self):
         import subprocess
