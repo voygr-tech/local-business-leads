@@ -7,8 +7,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
-DIRECTORY_TAGLINE = ("Find US local businesses by type and city, with the owner's name, "
-                     "business email and phone number.")
+# The listing description in the Claude directory. Top listings there use most
+# of the 500-character limit, so this one carries the search terms people use
+# (Yarik, VOYG-1438 01a291f8).
+DIRECTORY_TAGLINE = 'Find local business leads in the US, with owner names, business emails and phone numbers, from 16M+ places. Search by type and city, then add any detail you sell on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, or your own question in plain English. Build B2B lead lists for sales prospecting and lead generation, and export a CSV for your CRM. Anyone listed can ask to be removed.'
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -160,7 +162,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.2"})
+                         {"0.3.3"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -281,10 +283,23 @@ class TestCodex(unittest.TestCase):
 
     def test_identity_matches_claude(self):
         claude = manifest()
-        for key in ("name", "version", "description", "homepage", "repository",
+        for key in ("name", "version", "homepage", "repository",
                     "license", "keywords", "author"):
             with self.subTest(key=key):
                 self.assertEqual(self.c[key], claude[key])
+
+    def test_description_has_no_pricing_line(self):
+        # OpenAI's listing rules allow no pricing in the copy (Eng Lead, VOYG-1438 01a29276).
+        claude = manifest()["description"]
+        pricing = " Completed lookups can be charged without an answer."
+        self.assertIn(pricing, claude)
+        expected = claude.replace(pricing, "")
+        for key, value in (("description", self.c["description"]),
+                           ("longDescription", self.c["interface"]["longDescription"])):
+            with self.subTest(key=key):
+                self.assertEqual(value, expected)
+                self.assertNotIn("charged", value)
+                self.assertNotIn("credit", value.lower())
 
     def test_interface(self):
         i = self.c["interface"]
@@ -436,7 +451,12 @@ class TestClaudeDirectory(unittest.TestCase):
     def test_listing_tagline(self):
         directory = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(directory["description"], DIRECTORY_TAGLINE)
-        self.assertLessEqual(len(DIRECTORY_TAGLINE), 200)
+        self.assertGreaterEqual(len(DIRECTORY_TAGLINE), 350)
+        self.assertLessEqual(len(DIRECTORY_TAGLINE), 500)
+        for word in ("local business leads", "lead generation", "prospecting", "owner",
+                     "email", "phone", "CSV", "removed", "plain English", "POS"):
+            with self.subTest(word=word):
+                self.assertIn(word.lower(), DIRECTORY_TAGLINE.lower())
 
     def test_listing_shows_the_approved_name(self):
         # The directory portal shows displayName, or "Local Business Leads"

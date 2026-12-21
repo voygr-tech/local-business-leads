@@ -1,8 +1,8 @@
 {
   "name": "local-business-leads",
   "displayName": "VOYGR: Local Business Leads",
-  "description": "Find US local businesses by type and city, and get the owner's name, business email and phone number: local business leads for lead generation and prospecting. 16M+ US places, with open/closed status and hours. Completed lookups can be charged even without an answer. Sign in on first use.",
-  "version": "0.3.2",
+  "description": "Find US local businesses by type and city: local business leads with owner names, business emails and phone numbers, from 16M+ places, plus open/closed status and hours. Add any detail you sell on, like the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity or your own question in plain English. Build lead lists for sales prospecting and lead generation, and export a CSV. Completed lookups can be charged without an answer. Sign in on first use.",
+  "version": "0.3.3",
   "author": { "name": "VOYGR", "url": "https://voygr.tech" },
   "homepage": "https://github.com/voygr-tech/local-business-leads",
   "repository": "https://github.com/voygr-tech/local-business-leads",
