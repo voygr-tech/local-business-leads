@@ -1,6 +1,6 @@
 # VOYGR: Local Business Leads
 
-A plugin for Claude Code, Codex, GitHub Copilot, Gemini CLI, Cursor and Kiro that finds US local businesses by type and city and gets the
+A plugin for Claude Code, Codex, Gemini CLI, Cursor and Kiro that finds US local businesses by type and city and gets the
 owner's name, business email and phone number. It searches 16M+ US places and
 also reports open/closed status and hours. It runs on the VOYGR places MCP
 server (`https://api.voygr.tech/places/mcp`) and signs you in to your VOYGR
@@ -61,12 +61,13 @@ is stored anywhere.
 
 ## What's here
 
-- `plugins/local-business-leads/`: the plugin for Claude Code, Codex and
-  GitHub Copilot's marketplace. It holds Markdown, JSON and PNG files,
+- `plugins/local-business-leads/`: the plugin for Claude Code and Codex. It holds Markdown, JSON and PNG files,
   plus the skill's `agents/openai.yaml`, which gives ClawHub and Codex its icon.
   `.codex-plugin/plugin.json` there is the Codex listing.
-- `copilot/`: the Agent Plugins package for GitHub Copilot's catalog: the find-leads
-  skill plus three workflow skills.
+- `copilot/`: three developer workflows for GitHub Copilot.
+  - `add-voygr-enrich-to-your-app` builds an API client with mocked tests.
+  - `enrich-a-csv-in-this-repo` fills missing fields in a new CSV.
+  - `crm-import-file` removes duplicates and maps a VOYGR export to HubSpot or Salesforce.
 - `claude-directory/`: the copy submitted to Claude's plugin directory. Its
   text has no web addresses or commands, which Claude's policy check refuses;
   tests keep it in sync with the main plugin. Submissions track a

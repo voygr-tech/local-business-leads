@@ -1,9 +1,9 @@
 ---
 name: enrich-a-csv-in-this-repo
-description: "Enrich a CSV of US businesses kept in this repository with VOYGR: fill missing phones, websites, hours and owners, flag closed or moved places, and write the result next to the original file. Use when a repo holds a business list that needs filling in."
+description: "Enrich a CSV of US businesses kept in this repository with VOYGR: fill missing phones, websites, hours and owners, flag closed or moved places, and write the result next to the original file. Use when the user requests VOYGR enrichment for a business CSV in the repo."
 license: MIT
 metadata:
-  version: "0.4.2"
+  version: "0.5.0"
   author: voygr-tech
 ---
 
@@ -14,6 +14,14 @@ missing, check that each business is still where the file says, and write the
 result to a new file next to the original. The original file is never touched.
 This skill never searches for new businesses: it works only on the rows in the
 file. Anything that costs credits needs the user's approval first.
+
+Decline requests for places outside the US and explain the coverage limit.
+Never use web search or your own knowledge to replace rows or fill gaps.
+Keep missing answers blank and report the server's status.
+
+Never send messages or email to contacts. Never offer or ask for a way to
+send them, including an email connection or another plugin. Offer the CSV
+export instead.
 
 ## Sign in
 
@@ -130,8 +138,12 @@ environment variables. Do not call the VOYGR HTTP API directly.
 
 ## Spending credits
 
-`places_fill` and `places_check` cost credits. Every such call asks first,
-whatever it costs:
+`places_fill` and `places_check` cost credits. Every paid call needs its own approval.
+Do not ask for approval before requesting the free quote.
+List names, rows and cells never count as approval. Check the balance and
+daily assistant spend limit with `places_credits`. If the quote exceeds
+either, stop and ask how to proceed. Never split a run or repeat a completed
+fill without permission.
 
 1. Call `places_fill` or `places_check` without `confirm_token`. The server
    answers `needs_confirmation` with its credit quote, and nothing is spent.
@@ -139,6 +151,7 @@ whatever it costs:
    already ran the call: report the charge with `places_credits` and stop. Do
    not call again.
 2. Show the user that quote word for word, with the row count and fields.
+   Ask for approval once, on that quote. A fill never authorizes a check.
    Never work out an estimate or a price yourself, and never round or
    restate the server's numbers.
 3. Only after the user agrees, call `places_fill` again with the same arguments and the

@@ -239,7 +239,7 @@ AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 AGENT_PLUGINS_MCP = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 REPO_URL = "https://github.com/voygr-tech/local-business-leads"
 COPILOT = ROOT / "copilot"
-COPILOT_SKILLS = ["local-business-leads", "add-voygr-enrich-to-your-app",
+COPILOT_SKILLS = ["add-voygr-enrich-to-your-app",
                   "enrich-a-csv-in-this-repo", "crm-import-file"]
 
 
@@ -270,8 +270,8 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertLessEqual(set(m), allowed)
         self.assertEqual(m["$schema"], AGENT_PLUGINS)
         self.assertEqual(m["name"], "local-business-leads")
-        self.assertEqual(m["version"], "0.4.2")
-        self.assertTrue(m["description"].startswith("4 workflow skills ("))
+        self.assertEqual(m["version"], "0.5.0")
+        self.assertTrue(m["description"].startswith("3 workflow skills ("))
         self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
         self.assertTrue(6 <= len(m["keywords"]) <= 10)
         for word in m["keywords"]:
@@ -293,18 +293,46 @@ class TestCopilotPackage(unittest.TestCase):
             with self.subTest(skill=name):
                 meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
                 self.assertEqual(meta["name"], name)
+                self.assertEqual(meta["metadata"]["version"], "0.5.0")
 
-    def test_find_leads_is_main_skill(self):
-        main_meta, main_body = frontmatter(SKILL)
-        meta, body = frontmatter(COPILOT / "skills/local-business-leads/SKILL.md")
-        self.assertEqual(body, main_body)
-        for key in ("name", "description", "license", "compatibility"):
-            with self.subTest(key=key):
-                self.assertEqual(meta[key], main_meta[key])
-        self.assertNotIn("openclaw", meta["metadata"])
-        self.assertNotIn("clawdis", meta)
-        self.assertEqual((COPILOT / "skills/local-business-leads/assets/icon.png").read_bytes(),
-                         (SKILL_DIR / "icon.png").read_bytes())
+    def test_no_broad_lead_search_skill(self):
+        self.assertFalse((COPILOT / "skills/local-business-leads").exists())
+        self.assertNotIn("find local business leads", load("copilot/plugin.json")["description"])
+        readme = (ROOT / "README.md").read_text()
+        for name in COPILOT_SKILLS:
+            self.assertIn(f"`{name}`", readme)
+        for path in self.skill_files():
+            self.assertNotIn("`local-business-leads`", path.read_text())
+
+    def test_each_workflow_rules_out_outreach(self):
+        for path in self.skill_files():
+            with self.subTest(skill=path.parent.name):
+                text = " ".join(path.read_text().split())
+                self.assertIn("Never send messages or email", text)
+                self.assertIn("Never offer or ask for a way to send them", text)
+
+    def test_live_enrichment_needs_approval_after_the_quote(self):
+        text = (COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md").read_text()
+        steps = " ".join(section(text, "## Steps").split())
+        self.assertIn("Show the user", steps)
+        self.assertLess(steps.index("estimate_only: true"), steps.index("Show the user"))
+        self.assertLess(steps.index("Show the user"), steps.index("ask for approval"))
+        self.assertIn("Only after approval", steps)
+        self.assertIn("If the scope changes, get a new quote and approval", steps)
+
+    def test_csv_stays_with_us_input_and_server_results(self):
+        text = " ".join(self.enrich_csv_text().split())
+        self.assertIn("Decline requests for places outside the US", text)
+        self.assertIn("Never use web search or your own knowledge", text)
+        self.assertIn("daily assistant spend limit", text)
+
+    def test_csv_requires_separate_approval_for_each_charge(self):
+        text = " ".join(section(self.enrich_csv_text(), "## Spending credits").split())
+        self.assertIn("Every paid call needs its own approval", text)
+        self.assertIn("Do not ask for approval before requesting the free quote", text)
+        self.assertIn("never count as approval", text)
+        self.assertLess(text.index("without `confirm_token`"), text.index("Show the user that quote"))
+        self.assertLess(text.index("Show the user that quote"), text.index("Only after the user agrees"))
 
     def test_skill_limits(self):
         for path in self.skill_files():
@@ -382,7 +410,7 @@ class TestCopilotPackage(unittest.TestCase):
 
     def test_enrich_skill_keeps_key_out_of_code_and_separates_mcp(self):
         _, body = frontmatter(COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md")
-        for needle in ("never hard-code", ".env", "`local-business-leads` skill",
+        for needle in ("never hard-code", ".env",
                        "enrich-a-csv-in-this-repo", "references/api.md", "references/python-client.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, body.lower() if needle == "never hard-code" else body)
@@ -390,7 +418,6 @@ class TestCopilotPackage(unittest.TestCase):
     def test_each_skill_says_how_to_start(self):
         # Table: skill folder -> text its SKILL.md must contain. Later tasks add rows.
         starts = {"add-voygr-enrich-to-your-app": "/signup",
-                  "local-business-leads": "create one on the VOYGR website first",
                   "enrich-a-csv-in-this-repo": "create one on the VOYGR website first",
                   "crm-import-file": "a VOYGR export CSV and a CRM export, both committed in this repository"}
         for name, needle in starts.items():
@@ -892,8 +919,7 @@ class TestClaudeDirectory(unittest.TestCase):
         self.assertNotIn(MCP_URL, directory_skill_from_main())
 
 
-LEADS_SKILL_COPIES = [SKILL, DIRECTORY / "skills/local-business-leads/SKILL.md",
-                      COPILOT / "skills/local-business-leads/SKILL.md"]
+LEADS_SKILL_COPIES = [SKILL, DIRECTORY / "skills/local-business-leads/SKILL.md"]
 
 
 class TestScope(unittest.TestCase):
