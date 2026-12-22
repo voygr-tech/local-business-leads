@@ -13,7 +13,7 @@ DISPLAY_NAME = "VOYGR: Local Business Leads"
 # description). Yarik asked for a very detailed one (VOYG-1438 01a29cae);
 # Eng Lead approved it with the legal basis sentence (01a29cb3). Anthropic's
 # plugin docs set no length limit on description.
-DIRECTORY_TAGLINE = "Find local business leads anywhere in the US, from 16M+ places, with owner names, business emails and phone numbers where VOYGR finds them, plus websites, opening hours and open or closed status. Describe who you sell to, such as dentists in Austin, roofing contractors in the Dallas metro area or cafes within a mile of an address, and Claude counts the matches for free, then builds the list. Qualify every lead with the details you sell on: the booking or POS system each business runs (OpenTable, Resy, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, catering, or any question you write in plain English. Build a shortlist, add more businesses to it later, and export a CSV for your CRM or email tool, or open the list in the VOYGR app. Every paid step shows VOYGR's credit quote first and spends nothing until you say yes, and you can lower your daily credit limit from Claude at any time. The plugin works only with VOYGR's own US results, never guesses missing contacts, and never sends email or messages for you. Owner and key-people details are business contact information that VOYGR collects from public business websites and registries, calls to the business and, where applicable, data providers. VOYGR relies on its legitimate interest in providing business-to-business prospecting services and holds only professional details. Anyone listed can ask support@voygr.tech to be removed. Sign in with your VOYGR account in the browser; no API key needed."
+DIRECTORY_TAGLINE = "Find local business leads anywhere in the US, from 16M+ places, with owner names, business emails and phone numbers where VOYGR finds them, plus websites, opening hours and open or closed status. Describe who you sell to, such as dentists in Austin, roofing contractors in the Dallas metro area or cafes within a mile of an address, and Claude counts the matches for free, then builds the list. Qualify every lead with the details you sell on: the booking or POS system each business runs (OpenTable, Resy, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, catering, or any question you write in plain English. Build a shortlist, add more businesses to it later, and export a CSV for your CRM or email tool, or open the list in the VOYGR app. Every paid step shows VOYGR's credit quote first and spends nothing until you say yes, and you can lower your daily credit limit from Claude at any time. The plugin works only with VOYGR's own US results, never guesses missing contacts, and never sends email or messages for you. Owner and key-people details are business contact information that VOYGR collects from public business websites and registries, calls to the business and, where applicable, data providers. VOYGR relies on its legitimate interest in providing business-to-business prospecting services and holds only professional details. Anyone listed can ask VOYGR to be removed. Sign in with your VOYGR account in the browser; no API key needed."
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -856,9 +856,11 @@ class TestClaudeDirectory(unittest.TestCase):
                 self.assertIsNone(command.search(text))
         description = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())["description"]
         with self.subTest(file="plugin.json description"):
-            text = description.replace("support@voygr.tech", "")
-            self.assertIsNone(address.search(text))
-            self.assertIsNone(command.search(text))
+            # v0.3.6 was refused for an email address in the description of a
+            # live plugin, so the description carries no address at all.
+            self.assertNotIn("@", description)
+            self.assertIsNone(address.search(description))
+            self.assertIsNone(command.search(description))
 
     def test_readme_keeps_disclosures(self):
         readme = (DIRECTORY / "README.md").read_text()
