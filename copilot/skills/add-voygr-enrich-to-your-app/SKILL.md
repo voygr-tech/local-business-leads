@@ -3,7 +3,7 @@ name: add-voygr-enrich-to-your-app
 description: "Add VOYGR's place enrichment and validation API to your own app: generate a client for the enrich, validate and bulk job endpoints, with a mocked test. Use when a developer wants VOYGR data inside their own code."
 license: MIT
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
   author: voygr-tech
 ---
 
@@ -15,7 +15,11 @@ Write code that calls the VOYGR REST API from the user's own application: enrich
 
 Use it when the developer wants VOYGR data inside their own code, for example "add VOYGR enrichment to my signup flow" or "validate the places in my database every night".
 
-Do not use it for the user's own lookups in chat. Those go through this plugin's MCP tools: use the `local-business-leads` skill to find businesses, or `enrich-a-csv-in-this-repo` to fill in a file. Never call this REST API yourself to answer the user's question, and never run the code you write against the live API without the opt-in in step 5.
+Do not use it for the user's own lookups in chat. For a US business CSV in the repo, use `enrich-a-csv-in-this-repo` only if the user requests VOYGR enrichment. Never call this REST API yourself to answer the user's question, and never run the code you write against the live API without the opt-in in step 5.
+
+Never send messages or email to contacts. Never offer or ask for a way to
+send them, including an email connection or another plugin. Keep missing
+contact fields empty. Never guess or search the web for replacements.
 
 ## Before you start
 
@@ -29,7 +33,7 @@ Do not use it for the user's own lookups in chat. Those go through this plugin's
 2. **Add one client module.** Follow the reference: `enrich`, `validate`, `submit_enrich_job`, `wait_for_job`. Send the key in the `X-API-Key` header and set a timeout on every request. Raise a typed error that carries the HTTP status, the `code`, the `message` and the `request_id` from the error body.
 3. **Read the key from an environment variable.** Use `VOYGR_API_KEY` (in Python, `os.environ`). Never hard-code a key. Also never print or log it, never put it in a test fixture. Add `.env` to `.gitignore` if the repo uses one, and never commit `.env`. Add a `VOYGR_API_KEY=` placeholder with no value to an example env file if the repo has one.
 4. **Add a test with a mocked HTTP layer.** Cover a successful call, an error body, and a job that moves from `queued` to `completed`. The tests must pass with no key and no network.
-5. **Offer one opt-in live call.** After the tests pass, ask the user whether to make a single live `POST /v1/enrich` call with one place and one attribute. Do it only on a yes, with the key already in their environment. Before it, call `GET /v1/pricing` or send `estimate_only: true` and tell them the cost in credits. If they say no, stop.
+5. **Offer one optional live test.** If the developer wants a test and the key is in their environment, request a quote from `POST /v1/enrich` with one US place, one attribute and `estimate_only: true`. Show the user the place, attribute and server estimate in credits, then ask for approval for that call. A prior yes does not count. Only after approval, repeat that request without the estimate flag once. Stop if the estimate is missing or the user declines. If the scope changes, get a new quote and approval.
 
 ## Choosing an endpoint
 
