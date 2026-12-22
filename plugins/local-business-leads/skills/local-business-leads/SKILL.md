@@ -4,16 +4,16 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.6"
+  version: "0.3.7"
   author: voygr-tech
-  openclaw:
-    emoji: "📇"
-    homepage: https://github.com/voygr-tech/local-business-leads
-    os:
-      - linux
-      - macos
-      - windows
-    tags: [local-business-leads, lead-generation, prospecting, business-leads, lead-list, local-business, owner-email, phone-numbers, sales, b2b-leads]
+clawdis:
+  emoji: "📇"
+  homepage: https://github.com/voygr-tech/local-business-leads
+  os:
+    - linux
+    - macos
+    - windows
+  tags: [local-business-leads, lead-generation, prospecting, business-leads, lead-list, local-business, owner-email, phone-numbers, sales, b2b-leads]
 ---
 
 # VOYGR: Local Business Leads

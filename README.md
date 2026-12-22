@@ -40,6 +40,8 @@ gemini extensions install https://github.com/voygr-tech/local-business-leads
 
 ## Other clients
 
+Hermes 1.0.0 or later: `hermes plugins install voygr-tech/local-business-leads/plugins/local-business-leads --enable`, then [sign in to VOYGR](plugins/local-business-leads/README.md#hermes).
+
 - **GitHub Copilot (CLI and VS Code):** `copilot/` is an
   Agent Plugins package (`plugin.json`, `mcp.json`, `skills/`). In Copilot CLI:
   `copilot plugin install voygr-tech/local-business-leads:copilot`.
