@@ -218,7 +218,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.4"})
+                         {"0.3.5"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -256,7 +256,7 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertLessEqual(set(m), allowed)
         self.assertEqual(m["$schema"], AGENT_PLUGINS)
         self.assertEqual(m["name"], "local-business-leads")
-        self.assertEqual(m["version"], "0.4.1")
+        self.assertEqual(m["version"], "0.4.2")
         self.assertTrue(m["description"].startswith("4 workflow skills ("))
         self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
         self.assertTrue(6 <= len(m["keywords"]) <= 10)
@@ -912,6 +912,15 @@ class TestScope(unittest.TestCase):
 
     def test_never_sends_messages(self):
         self.assertRegex(self.scope(SKILL), r"(?i)never sends? messages or email")
+
+    def test_never_offers_a_way_to_send(self):
+        # LN3, Dec 21: after the fill, Codex asked for "an email-sending
+        # connection" and opened the plugin-management skill (Eng Lead 01a29862).
+        s = self.scope(SKILL)
+        self.assertRegex(s, r"(?i)never offers? or asks? for a way to send them")
+        self.assertRegex(s, r"(?i)email connection")
+        self.assertRegex(s, r"(?i)another plugin")
+        self.assertRegex(s, r"(?i)offers? the CSV export instead")
 
 
 class TestConfirmStep(unittest.TestCase):
