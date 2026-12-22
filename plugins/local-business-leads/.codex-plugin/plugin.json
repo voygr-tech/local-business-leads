@@ -1,6 +1,6 @@
 {
   "name": "local-business-leads",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Find US local businesses by type and city: local business leads with owner names, business emails and phone numbers, from 16M+ places, plus open/closed status and hours. Add any detail you sell on, like the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity or your own question in plain English. Build lead lists for sales prospecting and lead generation, and export a CSV. Sign in on first use.",
   "author": {
     "name": "VOYGR",
