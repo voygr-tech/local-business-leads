@@ -20,6 +20,15 @@ asks. If you have no account, create one at https://app.voygr.tech.
 Claude counts the matches for free, tells you what the import and the lookups
 cost, and asks before it spends credits.
 
+## When to use it
+
+Use the plugin to build lead lists: more places than a quick map search
+shows, owners' names and emails, a list you save and export, or more fields
+filled in on that list. For a quick question such as "dentists in Boise with
+their phone numbers", the assistant may answer with its own maps search. To
+use the plugin for a question like that, name VOYGR in it: "Use VOYGR to find
+dentists in Boise, Idaho with their phone numbers."
+
 ## Costs
 
 - Counting places and reading results are free.
