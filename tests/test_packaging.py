@@ -1,10 +1,12 @@
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
 # The listing description in the Claude directory. Top listings there use most
@@ -168,10 +170,330 @@ class TestPluginPackaging(unittest.TestCase):
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 AGENT_PLUGINS_MCP = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 REPO_URL = "https://github.com/voygr-tech/local-business-leads"
+COPILOT = ROOT / "copilot"
+COPILOT_SKILLS = ["local-business-leads", "add-voygr-enrich-to-your-app",
+                  "enrich-a-csv-in-this-repo", "crm-import-file"]
 
 
 def load(path):
     return json.loads((ROOT / path).read_text())
+
+
+def frontmatter(path):
+    import yaml
+    m = re.match(r"^---\n(.*?)\n---\n", path.read_text(), re.S)
+    assert m, f"{path} has no frontmatter"
+    return yaml.safe_load(m.group(1)), path.read_text()[m.end():]
+
+
+class TestCopilotPackage(unittest.TestCase):
+    """The copilot/ Agent Plugins package for GitHub Copilot's catalog."""
+
+    def skill_files(self):
+        return [COPILOT / "skills" / n / "SKILL.md" for n in COPILOT_SKILLS]
+
+    def text_files(self):
+        return [p for p in COPILOT.rglob("*") if p.is_file() and p.suffix in {".md", ".json"}]
+
+    def test_manifest(self):
+        m = load("copilot/plugin.json")
+        allowed = {"$schema", "name", "version", "description", "author", "homepage",
+                   "repository", "license", "keywords", "extensions"}
+        self.assertLessEqual(set(m), allowed)
+        self.assertEqual(m["$schema"], AGENT_PLUGINS)
+        self.assertEqual(m["name"], "local-business-leads")
+        self.assertEqual(m["version"], "0.4.0")
+        self.assertTrue(m["description"].startswith("4 workflow skills ("))
+        self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
+        self.assertTrue(6 <= len(m["keywords"]) <= 10)
+        for word in m["keywords"]:
+            self.assertRegex(word, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+        main = manifest()
+        for key in ("author", "homepage", "repository", "license"):
+            with self.subTest(key=key):
+                self.assertEqual(m[key], main[key])
+
+    def test_mcp_json(self):
+        self.assertEqual(load("copilot/mcp.json"),
+                         {"$schema": AGENT_PLUGINS_MCP,
+                          "mcpServers": {"places": {"type": "streamable-http", "url": MCP_URL}}})
+
+    def test_skill_folders(self):
+        self.assertEqual(sorted(p.name for p in (COPILOT / "skills").iterdir()),
+                         sorted(COPILOT_SKILLS))
+        for name in COPILOT_SKILLS:
+            with self.subTest(skill=name):
+                meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
+                self.assertEqual(meta["name"], name)
+
+    def test_find_leads_is_main_skill(self):
+        main_meta, main_body = frontmatter(SKILL)
+        meta, body = frontmatter(COPILOT / "skills/local-business-leads/SKILL.md")
+        self.assertEqual(body, main_body)
+        for key in ("name", "description", "license", "compatibility"):
+            with self.subTest(key=key):
+                self.assertEqual(meta[key], main_meta[key])
+        self.assertNotIn("openclaw", meta["metadata"])
+        self.assertEqual((COPILOT / "skills/local-business-leads/assets/icon.png").read_bytes(),
+                         (SKILL_DIR / "icon.png").read_bytes())
+
+    def test_skill_limits(self):
+        for path in self.skill_files():
+            with self.subTest(path=path.parent.name):
+                self.assertLess(len(path.read_text().splitlines()), 500)
+                meta, _ = frontmatter(path)
+                for key, value in meta["metadata"].items():
+                    self.assertIsInstance(value, str, key)
+
+    def test_banned_copy(self):
+        for path in self.text_files():
+            text = path.read_text().lower()
+            for phrase in ("public sources only", "verified data", "cited sources", "for each lead"):
+                with self.subTest(path=str(path.relative_to(COPILOT)), phrase=phrase):
+                    self.assertNotIn(phrase, text)
+
+    def test_only_skill_2_mentions_api_key(self):
+        skill2 = COPILOT / "skills/add-voygr-enrich-to-your-app"
+        for path in self.text_files():
+            if skill2 in path.parents:
+                continue
+            text = path.read_text()
+            for needle in ("X-API-Key", "os.environ", "$VOYGR"):
+                with self.subTest(path=str(path.relative_to(COPILOT)), needle=needle):
+                    self.assertNotIn(needle, text)
+
+    def test_enrich_skill_uses_only_public_endpoints(self):
+        known = set(json.loads((ROOT / "tests/fixtures/openapi-paths.json").read_text()))
+        pattern = re.compile(r"/(?:v1|signup)[\w/{}-]*")
+        files = [p for p in (COPILOT / "skills/add-voygr-enrich-to-your-app").rglob("*")
+                 if p.is_file() and p.suffix == ".md"]
+        self.assertGreaterEqual(len(files), 3)
+        seen = set()
+        for path in files:
+            for found in pattern.findall(path.read_text()):
+                with self.subTest(path=path.name, endpoint=found):
+                    self.assertIn(found.rstrip("/"), known)
+                seen.add(found.rstrip("/"))
+        self.assertLessEqual({"/v1/validate", "/v1/enrich", "/v1/jobs/validate", "/v1/jobs/enrich",
+                              "/v1/jobs/{batch_id}", "/v1/usage", "/v1/pricing", "/signup",
+                              "/signup/verify"}, seen)
+
+    def test_enrich_client_reference_runs_its_own_tests(self):
+        import os, subprocess, tempfile
+        text = (COPILOT / "skills/add-voygr-enrich-to-your-app/references/python-client.md").read_text()
+        blocks = re.findall(r"```python\n(.*?)```", text, re.S)
+        self.assertEqual(len(blocks), 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "voygr_client.py").write_text(blocks[0])
+            (tmp / "test_voygr_client.py").write_text(blocks[1])
+            guard = tmp / "guard"
+            guard.mkdir()
+            (guard / "sitecustomize.py").write_text(
+                "import socket\n"
+                "def _no(*a, **k):\n    raise RuntimeError('network used in test')\n"
+                "socket.socket.connect = _no\nsocket.getaddrinfo = _no\n")
+            env = {k: v for k, v in os.environ.items() if k != "VOYGR_API_KEY"}
+            env["PYTHONPATH"] = str(guard)
+            r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(tmp), "-t", str(tmp)],
+                               cwd=tmp, env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertRegex(r.stderr, r"Ran [1-9]\d* tests?")
+
+    def test_enrich_signup_defaults_to_emailed_key(self):
+        text = (COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md").read_text()
+        self.assertNotIn("Either way", text)
+        section = text.split("## Getting a key")[1]
+        self.assertLess(section.index("email_key"), section.index('"delivery": "code"'))
+        self.assertLess(section.index("API Terms"), section.index("terms_presented"))
+        for needle in ("/recover", "no new key", "explicitly asks", "once", "/signup/verify"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+        self.assertLess(section.index("/recover"), section.index("explicitly asks"))
+
+    def test_enrich_skill_keeps_key_out_of_code_and_separates_mcp(self):
+        _, body = frontmatter(COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md")
+        for needle in ("never hard-code", ".env", "`local-business-leads` skill",
+                       "enrich-a-csv-in-this-repo", "references/api.md", "references/python-client.md"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, body.lower() if needle == "never hard-code" else body)
+
+    def test_each_skill_says_how_to_start(self):
+        # Table: skill folder -> text its SKILL.md must contain. Later tasks add rows.
+        starts = {"add-voygr-enrich-to-your-app": "/signup",
+                  "local-business-leads": "create one on the VOYGR website first",
+                  "enrich-a-csv-in-this-repo": "create one on the VOYGR website first",
+                  "crm-import-file": "a VOYGR export CSV and a CRM export, both committed in this repository"}
+        for name, needle in starts.items():
+            with self.subTest(skill=name):
+                self.assertIn(needle, (COPILOT / "skills" / name / "SKILL.md").read_text())
+
+    def enrich_csv_text(self):
+        return (COPILOT / "skills/enrich-a-csv-in-this-repo/SKILL.md").read_text()
+
+    def test_enrich_csv_skill_never_overwrites(self):
+        text = self.enrich_csv_text()
+        self.assertIn("never overwrite", text.lower())
+        self.assertIn("<name>.enriched.csv", text)
+        self.assertRegex(text.lower(), r"ask[^.]*before replacing")
+
+    def test_enrich_csv_skill_quotes_before_fill(self):
+        text = self.enrich_csv_text()
+        for tool in ("places_upload_link", "places_fill", "places_check", "places_rows", "places_export"):
+            with self.subTest(tool=tool):
+                self.assertIn(tool, text)
+        # The quote and approval must come before the call instruction.
+        self.assertLess(text.index("get the quote and the user's approval"),
+                        text.index("only then call `places_fill`"))
+        flat = " ".join(text.split())
+        self.assertIn("call `places_fill` again with the same arguments and the `confirm_token`", flat)
+        self.assertIn("anything other than `needs_confirmation`", flat)
+        self.assertIn("`places_credits`", flat.split("## Spending credits")[1])
+        self.assertIn("pass `limit=200`\n   and follow `cursor`", text)
+        self.assertIn('rows="empty_only"', text)
+
+    def test_enrich_csv_columns_lists_aliases(self):
+        text = (COPILOT / "skills/enrich-a-csv-in-this-repo/references/columns.md").read_text()
+        for field in ("name", "address", "city", "state", "zip", "phone", "website"):
+            with self.subTest(field=field):
+                self.assertRegex(text, rf"(?m)^\|\s*`{field}`\s*\|")
+
+
+CRM_FIXTURES = ROOT / "tests/fixtures/crm"
+CRM_SKILL = COPILOT / "skills/crm-import-file"
+
+
+def read_csv(path):
+    import csv
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+class TestCrmDedupe(unittest.TestCase):
+    """Skill 4: the dedupe rule in references/dedupe.md, run on committed fixtures."""
+
+    def test_crm_dedupe_fixture(self):
+        from crm_dedupe import find_duplicates
+        voygr = read_csv(CRM_FIXTURES / "voygr_export.csv")
+        crm = read_csv(CRM_FIXTURES / "hubspot_export.csv")
+        self.assertEqual((len(voygr), len(crm)), (8, 5))
+        self.assertEqual(find_duplicates(voygr, crm), [1, 4, 6])
+
+    def test_near_miss_is_in_crm_and_kept(self):
+        from crm_dedupe import find_duplicates
+        voygr = read_csv(CRM_FIXTURES / "voygr_export.csv")
+        crm = read_csv(CRM_FIXTURES / "hubspot_export.csv")
+        self.assertIn("Sunrise Bakery", [r["name"] for r in voygr])
+        self.assertIn("Sunrise Bakery", [r["Company name"] for r in crm])
+        kept = set(range(len(voygr))) - set(find_duplicates(voygr, crm))
+        self.assertIn(3, kept)
+        self.assertEqual(voygr[3]["name"], "Sunrise Bakery")
+
+    def test_normalizers(self):
+        from crm_dedupe import normalize_address, normalize_domain, normalize_name
+        self.assertEqual(normalize_name("Joe's Pizza, LLC"), "joes pizza")
+        self.assertEqual(normalize_name("Acme Co."), "acme")
+        self.assertEqual(normalize_name(""), "")
+        self.assertEqual(normalize_domain("https://www.Acme.com/about/"), "acme.com")
+        self.assertEqual(normalize_domain("acme.com"), "acme.com")
+        self.assertEqual(normalize_domain(""), "")
+        self.assertEqual(normalize_address("123  Main Street", "90210-1234"), "123 main st 90210")
+        self.assertEqual(normalize_address("", "90210"), "")
+
+    def test_empty_domains_and_blank_rows_never_match(self):
+        from crm_dedupe import find_duplicates
+        v = [{"name": "", "website": "", "address": "", "zip": ""}]
+        c = [{"Company name": "", "Company domain name": "", "Street address": "", "Postal code": ""}]
+        self.assertEqual(find_duplicates(v, c), [])
+        self.assertEqual(find_duplicates([], c), [])
+
+    def test_shared_host_domains_do_not_match(self):
+        from crm_dedupe import find_duplicates
+        crm = [{"Company name": "Other Biz", "Company domain name": "https://facebook.com/otherbiz",
+                "Street address": "9 Elm St", "Postal code": "10001"}]
+        for site in ("https://facebook.com/joespizza", "https://m.facebook.com/joespizza",
+                     "joes.wixsite.com/pizza"):
+            v = [{"name": "Joe's Pizza", "website": site, "address": "1 Main St", "zip": "90210"}]
+            with self.subTest(site=site):
+                self.assertEqual(find_duplicates(v, crm), [])
+        # Same business on a shared host still matches by name and address.
+        same = [{"name": "Other Biz", "website": "facebook.com/other", "address": "9 Elm Street", "zip": "10001"}]
+        self.assertEqual(find_duplicates(same, crm), [0])
+
+    def test_shared_host_helper(self):
+        from crm_dedupe import is_shared_host
+        for d in ("facebook.com", "m.facebook.com", "sites.google.com", "x.square.site"):
+            self.assertTrue(is_shared_host(d), d)
+        for d in ("notfacebook.com", "acme.com", "facebook.com.evil.example", ""):
+            self.assertFalse(is_shared_host(d), d)
+
+    def test_salesforce_headers_and_case_insensitive(self):
+        from crm_dedupe import find_duplicates
+        v = [{"name": "Acme Plumbing", "website": "", "address": "55 Pine Road", "zip": "78702"}]
+        sf = [{"name": "ACME PLUMBING INC", "WEBSITE": "", "billingstreet": "55 Pine Rd",
+               "BILLINGPOSTALCODE": "78702-1111"}]
+        self.assertEqual(find_duplicates(v, sf), [0])
+
+    def dedupe_tables(self):
+        text = (CRM_SKILL / "references/dedupe.md").read_text()
+        rows = re.findall(r"(?m)^\| (name|domain|street|zip) \| `([^`]+)` \| `([^`]+)` \|$", text)
+        return text, {f: (h, s) for f, h, s in rows}
+
+    def test_crm_header_table_matches_references_and_code(self):
+        import crm_dedupe
+        _, table = self.dedupe_tables()
+        self.assertEqual(table, {k: v for k, v in crm_dedupe.CRM_HEADERS.items()})
+        for crm, idx in (("hubspot", 0), ("salesforce", 1)):
+            ref = (CRM_SKILL / f"references/{crm}.md").read_text()
+            for field, headers in table.items():
+                with self.subTest(crm=crm, field=field):
+                    self.assertRegex(ref, rf"(?m)^\| .* \| `{re.escape(headers[idx])}` \|$")
+
+    def test_shared_hosts_listed_in_reference(self):
+        import crm_dedupe
+        text = (CRM_SKILL / "references/dedupe.md").read_text().split("## Shared hosts")[1]
+        for h in crm_dedupe.SHARED_HOSTS:
+            with self.subTest(host=h):
+                self.assertIn(f"`{h}`", text)
+
+    def test_crm_dedupe_matches_reference_text(self):
+        import crm_dedupe
+        text = (CRM_SKILL / "references/dedupe.md").read_text()
+        for fn in ("normalize_name", "normalize_domain", "normalize_address", "find_duplicates"):
+            with self.subTest(fn=fn):
+                self.assertIn(f"`{fn}`", text)
+                self.assertTrue(callable(getattr(crm_dedupe, fn)))
+        steps = ("1. Lowercase.\n2. Delete apostrophes (`Joe's` becomes `joes`); turn every other punctuation\n"
+                 "   mark into a space.\n3. Drop the words `inc`, `llc` and `co`.\n4. Collapse runs of spaces.",
+                 "1. Lowercase and trim.\n2. Strip the scheme (`https://`).\n"
+                 "3. Strip everything from the first `/`, `?` or `#`.\n4. Strip a leading `www.`.",
+                 "1. Lowercase the street, remove punctuation, collapse whitespace.",
+                 "3. Append the first five digits of the postal code.")
+        for step in steps:
+            with self.subTest(step=step[:30]):
+                self.assertIn(step, text)
+        self.assertEqual(crm_dedupe.SUFFIXES, {"inc", "llc", "co"})
+        for word, abbr in crm_dedupe.USPS.items():
+            with self.subTest(word=word):
+                self.assertRegex(text, rf"(?m)^\| {word} \| `{abbr}` \|$")
+
+    def test_crm_skill_is_local_only(self):
+        text = "".join(p.read_text() for p in CRM_SKILL.rglob("*.md"))
+        self.assertNotRegex(text, r"places_\w+")
+        self.assertNotIn("/v1/", text)
+
+    def test_crm_skill_steps(self):
+        text = (CRM_SKILL / "SKILL.md").read_text()
+        for needle in ("E.164", "+1", "<name>.<crm>-import.csv", "references/hubspot.md",
+                       "references/salesforce.md", "references/dedupe.md", "kept", "dropped"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_crm_references_cite_docs(self):
+        for name in ("hubspot", "salesforce"):
+            text = (CRM_SKILL / f"references/{name}.md").read_text()
+            with self.subTest(crm=name):
+                self.assertRegex(text, r"https://\S+")
 
 
 class TestSkillListings(unittest.TestCase):
@@ -187,7 +509,8 @@ class TestSkillListings(unittest.TestCase):
         # SKILL.md; it has the same name and description, so crawlers show the
         # same listing rather than a misnamed one.
         allowed = {str(SKILL.relative_to(ROOT)),
-                   "claude-directory/skills/local-business-leads/SKILL.md"}
+                   "claude-directory/skills/local-business-leads/SKILL.md",
+                   *(f"copilot/skills/{n}/SKILL.md" for n in COPILOT_SKILLS)}
         for rel in tracked:
             if rel in allowed or not rel.lower().endswith(".md"):
                 continue

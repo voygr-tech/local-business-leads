@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "local-business-leads",
+  "version": "0.4.0",
+  "description": "4 workflow skills (find local business leads, add VOYGR enrich to your app, enrich a CSV in your repo, build a CRM import file) on top of the hosted VOYGR places MCP server.",
+  "author": {
+    "name": "VOYGR",
+    "url": "https://voygr.tech"
+  },
+  "homepage": "https://github.com/voygr-tech/local-business-leads",
+  "repository": "https://github.com/voygr-tech/local-business-leads",
+  "license": "MIT",
+  "keywords": [
+    "lead-generation",
+    "local-business-leads",
+    "data-enrichment",
+    "csv",
+    "crm-import",
+    "hubspot",
+    "salesforce",
+    "mcp"
+  ]
+}

@@ -1,0 +1,9 @@
+name,address,city,state,zip,phone,website,owners,email
+Bright Dental,10 Elm Street,Austin,TX,78701,(512) 555-0101,https://brightdental.example/,Dana Lee,dana@brightdental.example
+Acme Plumbing,55 Pine Road,Austin,TX,78702,512-555-0102,https://www.acmeplumbing.example/home/,Sam Ortiz,sam@acmeplumbing.example
+Corner Hardware,7 Oak Avenue,Dallas,TX,75201,+1 214 555 0103,cornerhardware.example,,
+Sunrise Bakery,9 Oak Ave,Atlanta,GA,30301,404.555.0104,sunrisebakery.example,Kim Park,kim@sunrisebakery.example
+"Joe's Pizza, LLC",123 Main Street,Beverly Hills,CA,90210,310 555 0105,,Joe Rossi,
+Harbor Books,2 Dock Lane,Boston,MA,02110,617-555-0106,harborbooks.example,,
+Green Thumb Nursery,400 Maple Drive,Denver,CO,80202,303-555-0107,greenthumb.example,Ana Cruz,ana@greenthumb.example
+Lakeview Cafe,88 Shore Boulevard,Chicago,IL,60601,12345,,,
