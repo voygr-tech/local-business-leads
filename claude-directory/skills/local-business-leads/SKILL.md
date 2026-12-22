@@ -4,7 +4,7 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.6"
+  version: "0.3.7"
   author: voygr-tech
 ---
 

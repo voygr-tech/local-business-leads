@@ -89,6 +89,19 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
 
 
 class TestPluginPackaging(unittest.TestCase):
+    def test_hermes_skill_metadata_is_string_valued(self):
+        for key, value in frontmatter(SKILL)[0]["metadata"].items():
+            self.assertIsInstance(value, str, key)
+
+    def test_hermes_places(self):
+        servers = json.loads((PLUGIN / "mcp.json").read_text())["mcpServers"]
+        self.assertEqual(servers, {"places": {"type": "streamable-http", "url": "https://api.voygr.tech/places/mcp"}})
+        manifest = json.loads((PLUGIN / "plugin.json").read_text())
+        self.assertEqual(manifest.get("extensions", {}).get("com.nousresearch.hermes"),
+                         {"servers": {"places": {"trust": "untrusted"}}})
+        self.assertIn("hermes mcp login places", (PLUGIN / "README.md").read_text())
+        self.assertIn(f"plugins/{PLUGIN.name}/README.md#hermes", (ROOT / "README.md").read_text())
+
     def test_plugin_has_only_allowed_files(self):
         files = [p for p in PLUGIN.rglob("*") if p.is_file()]
         self.assertTrue(files)
@@ -219,7 +232,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.6"})
+                         {"0.3.7"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -289,6 +302,7 @@ class TestCopilotPackage(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(meta[key], main_meta[key])
         self.assertNotIn("openclaw", meta["metadata"])
+        self.assertNotIn("clawdis", meta)
         self.assertEqual((COPILOT / "skills/local-business-leads/assets/icon.png").read_bytes(),
                          (SKILL_DIR / "icon.png").read_bytes())
 
@@ -601,20 +615,16 @@ class TestSkillListings(unittest.TestCase):
                 self.assertLessEqual(len(data), 512 * 1024)  # ClawHub's icon limit
 
     def test_openclaw_metadata(self):
-        frontmatter = SKILL.read_text().split("\n---\n", 1)[0]
-        block = frontmatter.split("\n  openclaw:\n", 1)[1]
-        self.assertIn(f"\n    homepage: {REPO_URL}\n", "\n" + block + "\n")
-        self.assertRegex(block, r'(?m)^    emoji: "\S+"$')
-        self.assertRegex(block, r"(?m)^    os:\n      - linux\n      - macos\n      - windows$")
-        # Browser sign-in: no key or env var to declare.
+        fields, _ = frontmatter(SKILL)
+        block = fields["clawdis"]
+        self.assertEqual(block["homepage"], REPO_URL)
+        self.assertRegex(block["emoji"], r"^\S+$")
+        self.assertEqual(block["os"], ["linux", "macos", "windows"])
         for field in ("requires", "primaryEnv", "envVars", "hermes"):
-            self.assertNotIn(field, frontmatter)
+            self.assertNotIn(field, str(fields))
 
     def test_openclaw_tags_cover_search_phrases(self):
-        # ClawHub search matches tags; the top-listing study (VOYG-1438, Dec 2026)
-        # found Leads 29th for "lead generation" and 41st for "prospecting".
-        block = SKILL.read_text().split("\n---\n", 1)[0].split("\n  openclaw:\n", 1)[1]
-        tags = re.search(r"(?m)^    tags: \[([^\]]*)\]$", block).group(1).split(", ")
+        tags = frontmatter(SKILL)[0]["clawdis"]["tags"]
         self.assertEqual(len(tags), len(set(tags)))
         for word in ("local-business-leads", "lead-generation", "prospecting"):
             with self.subTest(word=word):
@@ -801,7 +811,7 @@ DIRECTORY = ROOT / "claude-directory"
 def directory_skill_from_main():
     """The main skill without the OpenClaw metadata and the ClawHub connect steps."""
     text = SKILL.read_text()
-    text = re.sub(r"\n  openclaw:\n(?:    .*\n)+", "\n", text)
+    text = re.sub(r"\nclawdis:\n(?:  .*\n)+", "\n", text)
     return re.sub(r"## Connect without the plugin\n.*?(?=## )", "", text, flags=re.S)
 
 
