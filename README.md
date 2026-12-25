@@ -1,5 +1,7 @@
 # VOYGR: Local Business Leads
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-voygr-tech-local-business-leads-5c735217/badge.svg)](https://www.tensorblock.co/mcp/servers/github-voygr-tech-local-business-leads-5c735217)
+
 A plugin for Claude Code, Codex, GitHub Copilot, Gemini CLI, Cursor and Kiro that finds US local businesses by type and city and gets the
 owner's name, business email and phone number. It searches 16M+ US places and
 also reports open/closed status and hours. It runs on the VOYGR places MCP
