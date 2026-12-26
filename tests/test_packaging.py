@@ -43,8 +43,9 @@ def manifest():
 
 
 # The workflow and shortlist are the 0.2.6 snapshot's, except where every paid
-# action now asks once, on the server's quote (ZBVO-452; Eng Lead, VOYG-1438
-# 01a2952e and 01a297c8).
+# action now asks once, on a price from the free tools, before the first paid
+# call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e and 01a297c8; poi_enrichment#1897,
+# Eng Lead, VOYG-1515 01a2b36f).
 WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
     (('2. Before `places_find`, tell the user how many places you will import and\n'
      '   that each imported place costs credits. Get their approval before calling\n'
@@ -52,8 +53,8 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      '   limit immediately, so do not rely on it to ask first. Use `places_find` to\n'
      '   create the list.'),
      ('2. Before `places_find`, tell the user how many places you will import and\n'
-     '   that each imported place costs credits; the price they approve is the\n'
-     "   server's quote from step 4. Use `places_find` to create the list.")),
+     '   that each imported place costs credits; they approve its price through\n'
+     '   step 4. Use `places_find` to create the list.')),
     (('3. Use `places_fields` to see field and check rates. Quote the maximum for the\n'
      "   selected rows, fields and checks, and get the user's approval before\n"
      '   `places_fill` or `places_check`. Use'),
@@ -64,13 +65,16 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      "   quote exceeds the account's MCP confirmation limit. Show the quoted cost\n"
      '   and scope to the user. After the user confirms, call the same tool again\n'
      '   with that token.'),
-     ("4. Every paid action asks the user once, on the server's quote. Call the tool\n"
-     '   without `confirm_token`: nothing is spent, and it returns\n'
-     '   `needs_confirmation` with its quote and a `confirm_token`. Show the quoted\n'
-     '   cost and scope word for word and get one approval, then call the same tool\n'
-     '   again with exactly the same arguments plus `confirm_token`, changing or\n'
-     '   adding nothing. Never ask for approval before that first call, and never\n'
-     '   work out a price yourself.')),
+     ('4. Every paid action asks the user first, with a price. Before the first paid\n'
+     '   call, work out an "up to N credits" price from the free tools:\n'
+     "   `places_count`'s price per place times the places to import, or\n"
+     "   `places_fields`' per-place prices times the rows to fill or check. Show it\n"
+     '   with the scope and get one approval. Then call the tool without\n'
+     '   `confirm_token`: nothing is spent, and it returns `needs_confirmation` with\n'
+     '   its exact quote and a `confirm_token`. If the quote is no higher than the\n'
+     '   approved price, call the same tool again with exactly the same arguments\n'
+     '   plus `confirm_token`, changing or adding nothing; if it is higher, show the\n'
+     '   new quote and ask again.')),
     (('Quote a small pilot fill if needed, and get\n'
      '   approval for its charge too.'),
      ('Run a small pilot fill if needed, through\n'
@@ -78,13 +82,13 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
     (('3. Show the import scope, maximum charge and available credits. Get approval,\n'
      '   then import the approved rows.'),
      ('3. Show the import scope and available credits, then import the rows through\n'
-     "   Workflow step 4, so the user approves the server's quote once.")),
+     '   Workflow step 4, so the user approves one price.')),
     (('4. Quote the fill for the actual row count and selected fields. Check the'),
      ('4. Fill the actual rows and selected fields through Workflow step 4. Check the')),
     (('Show\n'
      '   the exact field description and a fresh quote, then wait for approval.'),
      ('Show\n'
-     "   the exact field description with the server's quote, and get one approval.")),
+     '   the exact field description with its price, and get one approval.')),
 ]
 
 
@@ -271,7 +275,7 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertLessEqual(set(m), allowed)
         self.assertEqual(m["$schema"], AGENT_PLUGINS)
         self.assertEqual(m["name"], "local-business-leads")
-        self.assertEqual(m["version"], "0.5.0")
+        self.assertEqual(m["version"], "0.5.1")
         self.assertTrue(m["description"].startswith("3 workflow skills ("))
         self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
         self.assertTrue(6 <= len(m["keywords"]) <= 10)
@@ -294,7 +298,7 @@ class TestCopilotPackage(unittest.TestCase):
             with self.subTest(skill=name):
                 meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
                 self.assertEqual(meta["name"], name)
-                self.assertEqual(meta["metadata"]["version"], "0.5.0")
+                self.assertEqual(meta["metadata"]["version"], "0.5.1")
 
     def test_no_broad_lead_search_skill(self):
         self.assertFalse((COPILOT / "skills/local-business-leads").exists())
@@ -329,11 +333,10 @@ class TestCopilotPackage(unittest.TestCase):
 
     def test_csv_requires_separate_approval_for_each_charge(self):
         text = " ".join(section(self.enrich_csv_text(), "## Spending credits").split())
-        self.assertIn("Every paid call needs its own approval", text)
-        self.assertIn("Do not ask for approval before requesting the free quote", text)
+        self.assertIn("Every paid run asks the user first, with a price", text)
         self.assertIn("never count as approval", text)
-        self.assertLess(text.index("without `confirm_token`"), text.index("Show the user that quote"))
-        self.assertLess(text.index("Show the user that quote"), text.index("Only after the user agrees"))
+        self.assertLess(text.index("ask for approval once"), text.index("without `confirm_token`"))
+        self.assertLess(text.index("without `confirm_token`"), text.index("no higher than the approved price"))
 
     def test_skill_limits(self):
         for path in self.skill_files():
@@ -921,6 +924,7 @@ class TestClaudeDirectory(unittest.TestCase):
 
 
 LEADS_SKILL_COPIES = [SKILL, DIRECTORY / "skills/local-business-leads/SKILL.md"]
+COPILOT_CSV_SKILL = COPILOT / "skills/enrich-a-csv-in-this-repo/SKILL.md"
 
 
 class TestScope(unittest.TestCase):
@@ -995,14 +999,21 @@ class TestConfirmStep(unittest.TestCase):
     def workflow(self, path):
         return " ".join(section(path.read_text(), "## Workflow").split())
 
-    def test_every_paid_call_quotes_first(self):
+    def test_every_paid_call_is_priced_first_then_quoted(self):
+        # poi_enrichment#1897: a permission box shown before any price was
+        # denied. The price comes from the free tools before the first paid
+        # call; the server's quote then runs it unless it is higher
+        # (Eng Lead, VOYG-1515 01a2b36f).
         for path in LEADS_SKILL_COPIES:
             with self.subTest(path=str(path.relative_to(ROOT))):
                 w = self.workflow(path)
-                self.assertRegex(w, r"(?i)every paid action asks the user once, on the server's quote")
+                self.assertRegex(w, r"(?i)every paid action asks the user first, with a price")
+                self.assertRegex(w, r'(?i)work out an "up to N credits" price from the free tools')
                 self.assertRegex(w, r"(?i)without `confirm_token`: nothing is spent, and it returns `needs_confirmation`")
+                self.assertRegex(w, r"(?i)if the quote is no higher than the approved price")
                 self.assertRegex(w, r"(?i)exactly the same arguments plus `confirm_token`")
                 self.assertRegex(w, r"(?i)changing or adding nothing")
+                self.assertRegex(w, r"(?i)if it is higher, show the new quote and ask again")
 
     def section_text(self, path, heading):
         return " ".join(section(path.read_text(), heading).split())
@@ -1019,13 +1030,21 @@ class TestConfirmStep(unittest.TestCase):
                     self.assertNotRegex(text, r"(?i)get approval(, then import| for its charge)")
                     self.assertNotRegex(text, r"(?i)maximum charge")
 
-    def test_never_works_out_a_price(self):
-        for path in LEADS_SKILL_COPIES:
+    def test_no_skill_forbids_a_price_before_the_first_paid_call(self):
+        for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
             with self.subTest(path=str(path.relative_to(ROOT))):
-                w = self.workflow(path)
-                self.assertRegex(w, r"(?i)never work out a (total )?price yourself")
-                self.assertRegex(w, r"(?i)get one approval")
-                self.assertRegex(w, r"(?i)never ask for approval before that first call")
+                text = " ".join(path.read_text().split())
+                self.assertNotRegex(text, r"(?i)work out (a|an estimate or a) (total )?price yourself")
+                self.assertNotRegex(text, r"(?i)before (that first call|requesting the free quote)")
+                self.assertNotRegex(text, r"(?i)server's quote")
+                self.assertRegex(text, r"(?i)get one approval|ask for approval once")
+
+    def test_the_copilot_csv_workflow_prices_first_too(self):
+        text = " ".join(section(COPILOT_CSV_SKILL.read_text(), "## Spending credits").split())
+        self.assertRegex(text, r'(?i)work out an "up to N credits" price from `places_fields`')
+        self.assertRegex(text, r"(?i)if the quote is no higher than the approved price")
+        self.assertRegex(text, r"(?i)if it is higher, show the new quote word for word and ask again")
+        self.assertRegex(text, r"(?i)a fill never authorizes a check")
 
     def test_no_confirmation_limit_wording_left(self):
         import subprocess
