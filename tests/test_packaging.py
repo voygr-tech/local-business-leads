@@ -68,13 +68,14 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      ('4. Every paid action asks the user first, with a price. Before the first paid\n'
      '   call, work out an "up to N credits" price from the free tools:\n'
      "   `places_count`'s price per place times the places to import, or\n"
-     "   `places_fields`' per-place prices times the rows to fill or check. Show it\n"
-     '   with the scope and get one approval. Then call the tool without\n'
-     '   `confirm_token`: nothing is spent, and it returns `needs_confirmation` with\n'
-     '   its exact quote and a `confirm_token`. If the quote is no higher than the\n'
-     '   approved price, call the same tool again with exactly the same arguments\n'
-     '   plus `confirm_token`, changing or adding nothing; if it is higher, show the\n'
-     '   new quote and ask again.')),
+     "   `places_fields`' per-place prices times the rows the call fills or checks\n"
+     "   (for an `empty_only` fill, each field's empty rows). Show it with the scope\n"
+     '   and get one approval. Then call the tool without `confirm_token`: nothing\n'
+     '   is spent, and it returns `needs_confirmation` with its exact quote and a\n'
+     '   `confirm_token`. If the quote is higher than the approved price, show the\n'
+     '   new quote and ask again. Once the user has approved a price at least as\n'
+     '   high as the quote, call the same tool again with exactly the same\n'
+     '   arguments plus `confirm_token`, changing or adding nothing.')),
     (('Quote a small pilot fill if needed, and get\n'
      '   approval for its charge too.'),
      ('Run a small pilot fill if needed, through\n'
@@ -336,7 +337,7 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertIn("Every paid run asks the user first, with a price", text)
         self.assertIn("never count as approval", text)
         self.assertLess(text.index("ask for approval once"), text.index("without `confirm_token`"))
-        self.assertLess(text.index("without `confirm_token`"), text.index("no higher than the approved price"))
+        self.assertLess(text.index("without `confirm_token`"), text.index("Once the user has approved a price"))
 
     def test_skill_limits(self):
         for path in self.skill_files():
@@ -1010,10 +1011,14 @@ class TestConfirmStep(unittest.TestCase):
                 self.assertRegex(w, r"(?i)every paid action asks the user first, with a price")
                 self.assertRegex(w, r'(?i)work out an "up to N credits" price from the free tools')
                 self.assertRegex(w, r"(?i)without `confirm_token`: nothing is spent, and it returns `needs_confirmation`")
-                self.assertRegex(w, r"(?i)if the quote is no higher than the approved price")
+                # Greptile, local-business-data#7: an empty_only fill is priced
+                # on the empty rows, and an approved higher quote still gets
+                # its token call.
+                self.assertRegex(w, r"(?i)for an `empty_only` fill, each field's empty rows")
+                self.assertRegex(w, r"(?i)if the quote is higher than the approved price, show the new quote and ask again")
+                self.assertLess(w.index("ask again"), w.index("Once the user has approved a price at least as high as the quote"))
                 self.assertRegex(w, r"(?i)exactly the same arguments plus `confirm_token`")
                 self.assertRegex(w, r"(?i)changing or adding nothing")
-                self.assertRegex(w, r"(?i)if it is higher, show the new quote and ask again")
 
     def section_text(self, path, heading):
         return " ".join(section(path.read_text(), heading).split())
@@ -1042,8 +1047,9 @@ class TestConfirmStep(unittest.TestCase):
     def test_the_copilot_csv_workflow_prices_first_too(self):
         text = " ".join(section(COPILOT_CSV_SKILL.read_text(), "## Spending credits").split())
         self.assertRegex(text, r'(?i)work out an "up to N credits" price from `places_fields`')
-        self.assertRegex(text, r"(?i)if the quote is no higher than the approved price")
-        self.assertRegex(text, r"(?i)if it is higher, show the new quote word for word and ask again")
+        self.assertRegex(text, r"(?i)for an `empty_only` fill, each field's empty rows")
+        self.assertRegex(text, r"(?i)if the quote is higher than the approved price, show the new quote word for word and ask again")
+        self.assertLess(text.index("ask again"), text.index("Once the user has approved a price at least as high as the quote"))
         self.assertRegex(text, r"(?i)a fill never authorizes a check")
 
     def test_no_confirmation_limit_wording_left(self):

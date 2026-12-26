@@ -145,18 +145,21 @@ either, stop and ask how to proceed. Never split a run or repeat a completed
 fill without permission.
 
 1. Work out an "up to N credits" price from `places_fields`: each field's or
-   check's per-place price times the rows. Show it with the row count and
+   check's per-place price times the rows the call runs on (for an
+   `empty_only` fill, each field's empty rows, counted in workflow step 5;
+   for a new field or a check, every row the call targets). Show it with the row count and
    fields, and ask for approval once. A fill never authorizes a check.
 2. Call `places_fill` or `places_check` without `confirm_token`. The server
    answers `needs_confirmation` with its exact quote, and nothing is spent.
    If the answer is anything other than `needs_confirmation`, the server
    already ran the call: report the charge with `places_credits` and stop. Do
    not call again.
-3. If the quote is no higher than the approved price, call `places_fill`
-   again with the same arguments and the `confirm_token` from that answer
-   (the same for `places_check`). If it is higher, show the new quote word for
-   word and ask again; never round or restate the server's numbers.
-4. If the user declines or says no, stop. Do not send the token, and leave
+3. If the quote is higher than the approved price, show the new quote
+   word for word and ask again; never round or restate the server's numbers.
+4. Once the user has approved a price at least as high as the quote, call
+   `places_fill` again with the same arguments and the `confirm_token` from
+   that answer (the same for `places_check`).
+5. If the user declines or says no, stop. Do not send the token, and leave
    the list as it is. If the server asks again, ask the user again.
 
 Reading rows, uploads and exports are free.
