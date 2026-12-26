@@ -126,8 +126,9 @@ class TestPluginPackaging(unittest.TestCase):
         # fields of plugin.json; install steps and commands may not.
         address = re.compile(r"https?://|www\.|\b[\w.-]+@[\w-]+\.\w+|\b[\w-]+\.(?:tech|com|dev|io|net|org)\b")
         command = re.compile(r"(?<![\w`])/(?:mcp|plugin)\b|\binstall|\bdownload|\bnpm\b|\bcurl\b|\$[A-Z_]{2,}|\.json\b|```", re.IGNORECASE)
-        # The two addresses a bare skill install needs to connect are allowed.
-        skill = SKILL.read_text().replace(MCP_URL, "").replace(REPO_URL, "")
+        # The two addresses a bare skill install needs to connect are allowed,
+        # and the opt-out address, a legal requirement (as in the directory copy).
+        skill = SKILL.read_text().replace(MCP_URL, "").replace(REPO_URL, "").replace("support@voygr.tech", "")
         readme = (PLUGIN / "README.md").read_text()
         with self.subTest(file="SKILL.md"):
             self.assertIsNone(address.search(skill))
@@ -232,7 +233,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.7"})
+                         {"0.3.8"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -964,6 +965,27 @@ class TestScope(unittest.TestCase):
         self.assertRegex(s, r"(?i)email connection")
         self.assertRegex(s, r"(?i)another plugin")
         self.assertRegex(s, r"(?i)offers? the CSV export instead")
+
+    def test_removal_request_gets_voygrs_route(self):
+        # poi_enrichment#1898, Dec 26 rerun: ChatGPT asked for the business's
+        # name and address and gave no route; the server instructions carry
+        # it, but ChatGPT did not use them (Eng Lead, VOYG-1515 01a2b20e).
+        s = self.scope(SKILL)
+        self.assertRegex(s, r"(?i)asks VOYGR to remove, correct or stop returning")
+        self.assertRegex(s, r"(?i)email support@voygr\.tech")
+        self.assertRegex(s, r"(?i)nothing has been removed")
+        self.assertRegex(s, r"(?i)never use those tools for such a request")
+
+    def test_a_row_an_answer_calls_closed_is_shown_closed(self):
+        # poi_enrichment#1994, Dec 26 rerun: Torchy's (closed in 2018) read
+        # name and address "Confirmed" with a phone and no closed flag, while
+        # its own booking answer said it had closed. The model judges what
+        # the answer means, so no list of words (VOYG-463).
+        s = self.scope(SKILL)
+        self.assertRegex(s, r"(?i)any answer on a row says the business has closed")
+        self.assertRegex(s, r"(?i)mark that row closed wherever you show it")
+        self.assertRegex(s, r"(?i)never present its phone, website or contacts as a way to reach an open business")
+        self.assertRegex(s, r"(?i)check confirms the name and the place.*does not say the business is open")
 
 
 class TestConfirmStep(unittest.TestCase):

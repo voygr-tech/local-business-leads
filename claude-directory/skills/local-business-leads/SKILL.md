@@ -4,7 +4,7 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.7"
+  version: "0.3.8"
   author: voygr-tech
 ---
 
@@ -41,6 +41,16 @@ Stay inside what the VOYGR tools return:
 - This skill never sends messages or email, and never offers or asks for a
   way to send them, such as an email connection or another plugin. It
   offers the CSV export instead, for the user's own email tool.
+- If someone asks VOYGR to remove, correct or stop returning a business's or
+  person's details, tell them to email support@voygr.tech, which handles these
+  requests after verifying them, and say that nothing has been removed.
+  Deleting a list or rows changes only the user's own lists and removes
+  nothing from VOYGR's data, so never use those tools for such a request.
+- When any answer on a row says the business has closed, in whatever words or
+  language, mark that row closed wherever you show it. Never present its
+  phone, website or contacts as a way to reach an open business. A name and
+  address check confirms the name and the place; it does not say the business
+  is open.
 
 ## Workflow
 
