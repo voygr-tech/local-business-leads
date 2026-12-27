@@ -57,6 +57,20 @@ These models are currently run by Google.
 Setup for Codex, Claude Chat, ChatGPT and other MCP clients is in the
 [project page](https://github.com/voygr-tech/prospecting#readme).
 
+## Hermes
+
+Use Hermes 1.0.0 or later. Once you enable the plugin, run
+`hermes mcp login places` and sign in to VOYGR in your browser.
+
+If you use both Local Business Leads and Local Business Data, enable
+both before signing in. Run the login command once. You may see a
+duplicate server warning because both plugins share one `places` connection.
+
+Hermes sends your searches and field requests to `api.voygr.tech`.
+Imports and completed lookups cost VOYGR credits.
+Hermes asks for approval even for free calls. Choose **Once** to review
+each call, or decline to stop it.
+
 ## License
 
 MIT. See [LICENSE.md](LICENSE.md).

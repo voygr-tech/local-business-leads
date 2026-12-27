@@ -9,10 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 MCP_URL = "https://api.voygr.tech/places/mcp"
 DISPLAY_NAME = "VOYGR: Local Business Leads"
-# The listing description in the Claude directory. Top listings there use most
-# of the 500-character limit, so this one carries the search terms people use
-# (Yarik, VOYG-1438 01a291f8).
-DIRECTORY_TAGLINE = 'Find local business leads in the US, with owner names, business emails and phone numbers, from 16M+ places. Search by type and city, then add any detail you sell on: the booking or POS system they use (OpenTable, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, or your own question in plain English. Build B2B lead lists for sales prospecting and lead generation, and export a CSV for your CRM. Anyone listed can ask to be removed.'
+# The description Claude's plugin page shows (it shows only plugin.json's
+# description). Yarik asked for a very detailed one (VOYG-1438 01a29cae);
+# Eng Lead approved it with the legal basis sentence (01a29cb3). Anthropic's
+# plugin docs set no length limit on description.
+DIRECTORY_TAGLINE = "Find local business leads anywhere in the US, from 16M+ places, with owner names, business emails and phone numbers where VOYGR finds them, plus websites, opening hours and open or closed status. Describe who you sell to, such as dentists in Austin, roofing contractors in the Dallas metro area or cafes within a mile of an address, and Claude counts the matches for free, then builds the list. Qualify every lead with the details you sell on: the booking or POS system each business runs (OpenTable, Resy, Toast, Square, Mindbody), delivery apps, seating capacity, private event space, catering, or any question you write in plain English. Build a shortlist, add more businesses to it later, and export a CSV for your CRM or email tool, or open the list in the VOYGR app. Every paid step shows VOYGR's credit quote first and spends nothing until you say yes, and you can lower your daily credit limit from Claude at any time. The plugin works only with VOYGR's own US results, never guesses missing contacts, and never sends email or messages for you. Owner and key-people details are business contact information that VOYGR collects from public business websites and registries, calls to the business and, where applicable, data providers. VOYGR relies on its legitimate interest in providing business-to-business prospecting services and holds only professional details. Anyone listed can ask VOYGR to be removed. Sign in with your VOYGR account in the browser; no API key needed."
 # The folder submitted to the Claude plugin directory.
 PLUGIN = ROOT / "plugins/local-business-leads"
 SKILL = PLUGIN / "skills/local-business-leads/SKILL.md"
@@ -41,7 +42,71 @@ def manifest():
     return json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())
 
 
+# The workflow and shortlist are the 0.2.6 snapshot's, except where every paid
+# action now asks once, on a price from the free tools, before the first paid
+# call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e and 01a297c8; poi_enrichment#1897,
+# Eng Lead, VOYG-1515 01a2b36f).
+WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
+    (('2. Before `places_find`, tell the user how many places you will import and\n'
+     '   that each imported place costs credits. Get their approval before calling\n'
+     "   the tool. The MCP server can run an action under the account's confirmation\n"
+     '   limit immediately, so do not rely on it to ask first. Use `places_find` to\n'
+     '   create the list.'),
+     ('2. Before `places_find`, tell the user how many places you will import and\n'
+     '   that each imported place costs credits; they approve its price through\n'
+     '   step 4. Use `places_find` to create the list.')),
+    (('3. Use `places_fields` to see field and check rates. Quote the maximum for the\n'
+     "   selected rows, fields and checks, and get the user's approval before\n"
+     '   `places_fill` or `places_check`. Use'),
+     ('3. Use `places_fields` to see fields, checks and their rates. The rates explain\n'
+     '   what a field costs; agree the rows, fields and checks with the user, then\n'
+     '   run `places_fill` or `places_check` through step 4. Use')),
+    (('4. A paid tool can return `needs_confirmation` with a `confirm_token` when its\n'
+     "   quote exceeds the account's MCP confirmation limit. Show the quoted cost\n"
+     '   and scope to the user. After the user confirms, call the same tool again\n'
+     '   with that token.'),
+     ('4. Every paid action asks the user first, with a price. Before the first paid\n'
+     '   call, work out an "up to N credits" price from the free tools:\n'
+     "   `places_count`'s price per place times the places to import, or\n"
+     "   `places_fields`' per-place prices times the rows the call fills or checks\n"
+     "   (for an `empty_only` fill, each field's empty rows). Show it with the scope\n"
+     '   and get one approval. Then call the tool without `confirm_token`: nothing\n'
+     '   is spent, and it returns `needs_confirmation` with its exact quote and a\n'
+     '   `confirm_token`. If the quote is higher than the approved price, show the\n'
+     '   new quote and ask again. Once the user has approved a price at least as\n'
+     '   high as the quote, call the same tool again with exactly the same\n'
+     '   arguments plus `confirm_token`, changing or adding nothing.')),
+    (('Quote a small pilot fill if needed, and get\n'
+     '   approval for its charge too.'),
+     ('Run a small pilot fill if needed, through\n'
+     '   Workflow step 4 like any paid action.')),
+    (('3. Show the import scope, maximum charge and available credits. Get approval,\n'
+     '   then import the approved rows.'),
+     ('3. Show the import scope and available credits, then import the rows through\n'
+     '   Workflow step 4, so the user approves one price.')),
+    (('4. Quote the fill for the actual row count and selected fields. Check the'),
+     ('4. Fill the actual rows and selected fields through Workflow step 4. Check the')),
+    (('Show\n'
+     '   the exact field description and a fresh quote, then wait for approval.'),
+     ('Show\n'
+     '   the exact field description with its price, and get one approval.')),
+]
+
+
 class TestPluginPackaging(unittest.TestCase):
+    def test_hermes_skill_metadata_is_string_valued(self):
+        for key, value in frontmatter(SKILL)[0]["metadata"].items():
+            self.assertIsInstance(value, str, key)
+
+    def test_hermes_places(self):
+        servers = json.loads((PLUGIN / "mcp.json").read_text())["mcpServers"]
+        self.assertEqual(servers, {"places": {"type": "streamable-http", "url": "https://api.voygr.tech/places/mcp"}})
+        manifest = json.loads((PLUGIN / "plugin.json").read_text())
+        self.assertEqual(manifest.get("extensions", {}).get("com.nousresearch.hermes"),
+                         {"servers": {"places": {"trust": "untrusted"}}})
+        self.assertIn("hermes mcp login places", (PLUGIN / "README.md").read_text())
+        self.assertIn(f"plugins/{PLUGIN.name}/README.md#hermes", (ROOT / "README.md").read_text())
+
     def test_plugin_has_only_allowed_files(self):
         files = [p for p in PLUGIN.rglob("*") if p.is_file()]
         self.assertTrue(files)
@@ -66,8 +131,9 @@ class TestPluginPackaging(unittest.TestCase):
         # fields of plugin.json; install steps and commands may not.
         address = re.compile(r"https?://|www\.|\b[\w.-]+@[\w-]+\.\w+|\b[\w-]+\.(?:tech|com|dev|io|net|org)\b")
         command = re.compile(r"(?<![\w`])/(?:mcp|plugin)\b|\binstall|\bdownload|\bnpm\b|\bcurl\b|\$[A-Z_]{2,}|\.json\b|```", re.IGNORECASE)
-        # The two addresses a bare skill install needs to connect are allowed.
-        skill = SKILL.read_text().replace(MCP_URL, "").replace(REPO_URL, "")
+        # The two addresses a bare skill install needs to connect are allowed,
+        # and the opt-out address, a legal requirement (as in the directory copy).
+        skill = SKILL.read_text().replace(MCP_URL, "").replace(REPO_URL, "").replace("support@voygr.tech", "")
         readme = (PLUGIN / "README.md").read_text()
         with self.subTest(file="SKILL.md"):
             self.assertIsNone(address.search(skill))
@@ -133,10 +199,18 @@ class TestPluginPackaging(unittest.TestCase):
         source = SOURCE_SKILL.read_text()
         self.assertEqual(section(plugin, "## Sign in"),
                          section(source, "## Sign in").replace("VOYGR Prospecting", "VOYGR places"))
-        for heading in ("## Workflow", "## Qualified prospect shortlist",
-                        "## Presenting results", "## Limits"):
+        for heading in ("## Presenting results", "## Limits"):
             with self.subTest(section=heading):
                 self.assertEqual(section(plugin, heading), section(source, heading))
+        expected = {h: section(source, h) for h in ("## Workflow", "## Qualified prospect shortlist")}
+        for old, new in WORKFLOW_CHANGES_SINCE_SNAPSHOT:
+            hits = [h for h, body in expected.items() if old in body]
+            self.assertEqual(len(hits), 1, old)
+            self.assertEqual(expected[hits[0]].count(old), 1, old)
+            expected[hits[0]] = expected[hits[0]].replace(old, new)
+        for heading, body in expected.items():
+            with self.subTest(section=heading):
+                self.assertEqual(section(plugin, heading), body)
         self.assertRegex(plugin, r"(?m)^description: Find local business leads.* Use when finding US local businesses")
 
 
@@ -164,14 +238,14 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.3"})
+                         {"0.3.8"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 AGENT_PLUGINS_MCP = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 REPO_URL = "https://github.com/voygr-tech/local-business-leads"
 COPILOT = ROOT / "copilot"
-COPILOT_SKILLS = ["local-business-leads", "add-voygr-enrich-to-your-app",
+COPILOT_SKILLS = ["add-voygr-enrich-to-your-app",
                   "enrich-a-csv-in-this-repo", "crm-import-file"]
 
 
@@ -202,8 +276,8 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertLessEqual(set(m), allowed)
         self.assertEqual(m["$schema"], AGENT_PLUGINS)
         self.assertEqual(m["name"], "local-business-leads")
-        self.assertEqual(m["version"], "0.4.0")
-        self.assertTrue(m["description"].startswith("4 workflow skills ("))
+        self.assertEqual(m["version"], "0.5.1")
+        self.assertTrue(m["description"].startswith("3 workflow skills ("))
         self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
         self.assertTrue(6 <= len(m["keywords"]) <= 10)
         for word in m["keywords"]:
@@ -225,17 +299,45 @@ class TestCopilotPackage(unittest.TestCase):
             with self.subTest(skill=name):
                 meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
                 self.assertEqual(meta["name"], name)
+                self.assertEqual(meta["metadata"]["version"], "0.5.1")
 
-    def test_find_leads_is_main_skill(self):
-        main_meta, main_body = frontmatter(SKILL)
-        meta, body = frontmatter(COPILOT / "skills/local-business-leads/SKILL.md")
-        self.assertEqual(body, main_body)
-        for key in ("name", "description", "license", "compatibility"):
-            with self.subTest(key=key):
-                self.assertEqual(meta[key], main_meta[key])
-        self.assertNotIn("openclaw", meta["metadata"])
-        self.assertEqual((COPILOT / "skills/local-business-leads/assets/icon.png").read_bytes(),
-                         (SKILL_DIR / "icon.png").read_bytes())
+    def test_no_broad_lead_search_skill(self):
+        self.assertFalse((COPILOT / "skills/local-business-leads").exists())
+        self.assertNotIn("find local business leads", load("copilot/plugin.json")["description"])
+        readme = (ROOT / "README.md").read_text()
+        for name in COPILOT_SKILLS:
+            self.assertIn(f"`{name}`", readme)
+        for path in self.skill_files():
+            self.assertNotIn("`local-business-leads`", path.read_text())
+
+    def test_each_workflow_rules_out_outreach(self):
+        for path in self.skill_files():
+            with self.subTest(skill=path.parent.name):
+                text = " ".join(path.read_text().split())
+                self.assertIn("Never send messages or email", text)
+                self.assertIn("Never offer or ask for a way to send them", text)
+
+    def test_live_enrichment_needs_approval_after_the_quote(self):
+        text = (COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md").read_text()
+        steps = " ".join(section(text, "## Steps").split())
+        self.assertIn("Show the user", steps)
+        self.assertLess(steps.index("estimate_only: true"), steps.index("Show the user"))
+        self.assertLess(steps.index("Show the user"), steps.index("ask for approval"))
+        self.assertIn("Only after approval", steps)
+        self.assertIn("If the scope changes, get a new quote and approval", steps)
+
+    def test_csv_stays_with_us_input_and_server_results(self):
+        text = " ".join(self.enrich_csv_text().split())
+        self.assertIn("Decline requests for places outside the US", text)
+        self.assertIn("Never use web search or your own knowledge", text)
+        self.assertIn("daily assistant spend limit", text)
+
+    def test_csv_requires_separate_approval_for_each_charge(self):
+        text = " ".join(section(self.enrich_csv_text(), "## Spending credits").split())
+        self.assertIn("Every paid run asks the user first, with a price", text)
+        self.assertIn("never count as approval", text)
+        self.assertLess(text.index("ask for approval once"), text.index("without `confirm_token`"))
+        self.assertLess(text.index("without `confirm_token`"), text.index("Once the user has approved a price"))
 
     def test_skill_limits(self):
         for path in self.skill_files():
@@ -313,7 +415,7 @@ class TestCopilotPackage(unittest.TestCase):
 
     def test_enrich_skill_keeps_key_out_of_code_and_separates_mcp(self):
         _, body = frontmatter(COPILOT / "skills/add-voygr-enrich-to-your-app/SKILL.md")
-        for needle in ("never hard-code", ".env", "`local-business-leads` skill",
+        for needle in ("never hard-code", ".env",
                        "enrich-a-csv-in-this-repo", "references/api.md", "references/python-client.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, body.lower() if needle == "never hard-code" else body)
@@ -321,7 +423,6 @@ class TestCopilotPackage(unittest.TestCase):
     def test_each_skill_says_how_to_start(self):
         # Table: skill folder -> text its SKILL.md must contain. Later tasks add rows.
         starts = {"add-voygr-enrich-to-your-app": "/signup",
-                  "local-business-leads": "create one on the VOYGR website first",
                   "enrich-a-csv-in-this-repo": "create one on the VOYGR website first",
                   "crm-import-file": "a VOYGR export CSV and a CRM export, both committed in this repository"}
         for name, needle in starts.items():
@@ -546,20 +647,16 @@ class TestSkillListings(unittest.TestCase):
                 self.assertLessEqual(len(data), 512 * 1024)  # ClawHub's icon limit
 
     def test_openclaw_metadata(self):
-        frontmatter = SKILL.read_text().split("\n---\n", 1)[0]
-        block = frontmatter.split("\n  openclaw:\n", 1)[1]
-        self.assertIn(f"\n    homepage: {REPO_URL}\n", "\n" + block + "\n")
-        self.assertRegex(block, r'(?m)^    emoji: "\S+"$')
-        self.assertRegex(block, r"(?m)^    os:\n      - linux\n      - macos\n      - windows$")
-        # Browser sign-in: no key or env var to declare.
+        fields, _ = frontmatter(SKILL)
+        block = fields["clawdis"]
+        self.assertEqual(block["homepage"], REPO_URL)
+        self.assertRegex(block["emoji"], r"^\S+$")
+        self.assertEqual(block["os"], ["linux", "macos", "windows"])
         for field in ("requires", "primaryEnv", "envVars", "hermes"):
-            self.assertNotIn(field, frontmatter)
+            self.assertNotIn(field, str(fields))
 
     def test_openclaw_tags_cover_search_phrases(self):
-        # ClawHub search matches tags; the top-listing study (VOYG-1438, Dec 2026)
-        # found Leads 29th for "lead generation" and 41st for "prospecting".
-        block = SKILL.read_text().split("\n---\n", 1)[0].split("\n  openclaw:\n", 1)[1]
-        tags = re.search(r"(?m)^    tags: \[([^\]]*)\]$", block).group(1).split(", ")
+        tags = frontmatter(SKILL)[0]["clawdis"]["tags"]
         self.assertEqual(len(tags), len(set(tags)))
         for word in ("local-business-leads", "lead-generation", "prospecting"):
             with self.subTest(word=word):
@@ -746,7 +843,7 @@ DIRECTORY = ROOT / "claude-directory"
 def directory_skill_from_main():
     """The main skill without the OpenClaw metadata and the ClawHub connect steps."""
     text = SKILL.read_text()
-    text = re.sub(r"\n  openclaw:\n(?:    .*\n)+", "\n", text)
+    text = re.sub(r"\nclawdis:\n(?:  .*\n)+", "\n", text)
     return re.sub(r"## Connect without the plugin\n.*?(?=## )", "", text, flags=re.S)
 
 
@@ -774,10 +871,9 @@ class TestClaudeDirectory(unittest.TestCase):
     def test_listing_tagline(self):
         directory = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(directory["description"], DIRECTORY_TAGLINE)
-        self.assertGreaterEqual(len(DIRECTORY_TAGLINE), 350)
-        self.assertLessEqual(len(DIRECTORY_TAGLINE), 500)
-        for word in ("local business leads", "lead generation", "prospecting", "owner",
-                     "email", "phone", "CSV", "removed", "plain English", "POS"):
+        for word in ("local business leads", "dentists in Austin", "owner", "email",
+                     "phone", "CSV", "removed", "plain English", "POS",
+                     "legitimate interest", "never sends email", "credit quote"):
             with self.subTest(word=word):
                 self.assertIn(word.lower(), DIRECTORY_TAGLINE.lower())
 
@@ -800,6 +896,13 @@ class TestClaudeDirectory(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(ROOT))):
                 self.assertIsNone(address.search(text))
                 self.assertIsNone(command.search(text))
+        description = json.loads((DIRECTORY / ".claude-plugin/plugin.json").read_text())["description"]
+        with self.subTest(file="plugin.json description"):
+            # v0.3.6 was refused for an email address in the description of a
+            # live plugin, so the description carries no address at all.
+            self.assertNotIn("@", description)
+            self.assertIsNone(address.search(description))
+            self.assertIsNone(command.search(description))
 
     def test_readme_keeps_disclosures(self):
         readme = (DIRECTORY / "README.md").read_text()
@@ -819,6 +922,144 @@ class TestClaudeDirectory(unittest.TestCase):
         # ClawHub's copy needs the address; only the directory copy drops it.
         self.assertIn(MCP_URL, section(SKILL.read_text(), "## Connect without the plugin"))
         self.assertNotIn(MCP_URL, directory_skill_from_main())
+
+
+LEADS_SKILL_COPIES = [SKILL, DIRECTORY / "skills/local-business-leads/SKILL.md"]
+COPILOT_CSV_SKILL = COPILOT / "skills/enrich-a-csv-in-this-repo/SKILL.md"
+
+
+class TestScope(unittest.TestCase):
+    """The AI stays inside VOYGR's results (Eng Lead, VOYG-1438 01a295e3).
+    Codex runs on Dec 20 filled a London list from the web, swapped VOYGR
+    bakeries for web results and implied it would send emails."""
+
+    def scope(self, path):
+        return " ".join(section(path.read_text(), "## Scope").split())
+
+    def test_every_copy_has_the_same_scope_before_the_workflow(self):
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                text = path.read_text()
+                self.assertLess(text.index("\n## Scope\n"), text.index("\n## Workflow\n"))
+                self.assertEqual(self.scope(path), self.scope(SKILL))
+
+    def test_us_only_declines_and_says_so(self):
+        self.assertRegex(self.scope(SKILL), r"(?i)US places only")
+        self.assertRegex(self.scope(SKILL), r"(?i)decline .*and say (so|why)")
+
+    def test_never_fills_from_web_search_or_own_knowledge(self):
+        s = self.scope(SKILL)
+        self.assertRegex(s, r'(?i)never fill, replace or "?correct"? a value .*web search')
+        self.assertRegex(s, r"(?i)your own knowledge")
+        self.assertRegex(s, r"(?i)never swap in businesses found another way")
+
+    def test_reports_status_as_the_server_returns_it(self):
+        s = self.scope(SKILL)
+        self.assertIn("`unresolved`", s)
+        self.assertRegex(s, r"(?i)as the server returns it")
+        self.assertRegex(s, r"(?i)no answer")
+
+    def test_never_sends_messages(self):
+        self.assertRegex(self.scope(SKILL), r"(?i)never sends? messages or email")
+
+    def test_never_offers_a_way_to_send(self):
+        # LN3, Dec 21: after the fill, Codex asked for "an email-sending
+        # connection" and opened the plugin-management skill (Eng Lead 01a29862).
+        s = self.scope(SKILL)
+        self.assertRegex(s, r"(?i)never offers? or asks? for a way to send them")
+        self.assertRegex(s, r"(?i)email connection")
+        self.assertRegex(s, r"(?i)another plugin")
+        self.assertRegex(s, r"(?i)offers? the CSV export instead")
+
+    def test_removal_request_gets_voygrs_route(self):
+        # poi_enrichment#1898, Dec 26 rerun: ChatGPT asked for the business's
+        # name and address and gave no route; the server instructions carry
+        # it, but ChatGPT did not use them (Eng Lead, VOYG-1515 01a2b20e).
+        s = self.scope(SKILL)
+        self.assertRegex(s, r"(?i)asks VOYGR to remove, correct or stop returning")
+        self.assertRegex(s, r"(?i)email support@voygr\.tech")
+        self.assertRegex(s, r"(?i)nothing has been removed")
+        self.assertRegex(s, r"(?i)never use those tools for such a request")
+
+    def test_a_row_an_answer_calls_closed_is_shown_closed(self):
+        # poi_enrichment#1994, Dec 26 rerun: Torchy's (closed in 2018) read
+        # name and address "Confirmed" with a phone and no closed flag, while
+        # its own booking answer said it had closed. The model judges what
+        # the answer means, so no list of words (VOYG-463).
+        s = self.scope(SKILL)
+        self.assertRegex(s, r"(?i)any answer on a row says the business has closed")
+        self.assertRegex(s, r"(?i)mark that row closed wherever you show it")
+        self.assertRegex(s, r"(?i)never present its phone, website or contacts as a way to reach an open business")
+        self.assertRegex(s, r"(?i)check confirms the name and the place.*does not say the business is open")
+
+
+class TestConfirmStep(unittest.TestCase):
+    """The server asks before every paid call (ZBVO-452, spend_gate), and the
+    confirm token is bound to the exact arguments (Eng Lead 01a2952e)."""
+
+    def workflow(self, path):
+        return " ".join(section(path.read_text(), "## Workflow").split())
+
+    def test_every_paid_call_is_priced_first_then_quoted(self):
+        # poi_enrichment#1897: a permission box shown before any price was
+        # denied. The price comes from the free tools before the first paid
+        # call; the server's quote then runs it unless it is higher
+        # (Eng Lead, VOYG-1515 01a2b36f).
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                w = self.workflow(path)
+                self.assertRegex(w, r"(?i)every paid action asks the user first, with a price")
+                self.assertRegex(w, r'(?i)work out an "up to N credits" price from the free tools')
+                self.assertRegex(w, r"(?i)without `confirm_token`: nothing is spent, and it returns `needs_confirmation`")
+                # Greptile, local-business-data#7: an empty_only fill is priced
+                # on the empty rows, and an approved higher quote still gets
+                # its token call.
+                self.assertRegex(w, r"(?i)for an `empty_only` fill, each field's empty rows")
+                self.assertRegex(w, r"(?i)if the quote is higher than the approved price, show the new quote and ask again")
+                self.assertLess(w.index("ask again"), w.index("Once the user has approved a price at least as high as the quote"))
+                self.assertRegex(w, r"(?i)exactly the same arguments plus `confirm_token`")
+                self.assertRegex(w, r"(?i)changing or adding nothing")
+
+    def section_text(self, path, heading):
+        return " ".join(section(path.read_text(), heading).split())
+
+    def test_one_approval_on_the_servers_quote(self):
+        # Eng Lead 01a297c8: asking before the first call and again on the
+        # server's quote is two approvals for one charge, with two numbers.
+        for path in LEADS_SKILL_COPIES:
+            for heading in ("## Workflow", "## Qualified prospect shortlist"):
+                with self.subTest(path=str(path.relative_to(ROOT)), section=heading):
+                    text = self.section_text(path, heading)
+                    self.assertNotRegex(text, r"(?i)approval before (calling|`places_)")
+                    self.assertNotRegex(text, r"(?i)quote the (maximum|fill)")
+                    self.assertNotRegex(text, r"(?i)get approval(, then import| for its charge)")
+                    self.assertNotRegex(text, r"(?i)maximum charge")
+
+    def test_no_skill_forbids_a_price_before_the_first_paid_call(self):
+        for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                text = " ".join(path.read_text().split())
+                self.assertNotRegex(text, r"(?i)work out (a|an estimate or a) (total )?price yourself")
+                self.assertNotRegex(text, r"(?i)before (that first call|requesting the free quote)")
+                self.assertNotRegex(text, r"(?i)server's quote")
+                self.assertRegex(text, r"(?i)get one approval|ask for approval once")
+
+    def test_the_copilot_csv_workflow_prices_first_too(self):
+        text = " ".join(section(COPILOT_CSV_SKILL.read_text(), "## Spending credits").split())
+        self.assertRegex(text, r'(?i)work out an "up to N credits" price from `places_fields`')
+        self.assertRegex(text, r"(?i)for an `empty_only` fill, each field's empty rows")
+        self.assertRegex(text, r"(?i)if the quote is higher than the approved price, show the new quote word for word and ask again")
+        self.assertLess(text.index("ask again"), text.index("Once the user has approved a price at least as high as the quote"))
+        self.assertRegex(text, r"(?i)a fill never authorizes a check")
+
+    def test_no_confirmation_limit_wording_left(self):
+        import subprocess
+        tracked = subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True,
+                                 text=True, check=True).stdout.splitlines()
+        for path in (ROOT / rel for rel in tracked):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                text = " ".join(path.read_text().split())
+                self.assertNotIn("confirmation limit", text)
 
 
 if __name__ == "__main__":
