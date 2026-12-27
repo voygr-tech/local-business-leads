@@ -48,11 +48,12 @@ environment variables. Do not call the VOYGR HTTP API directly.
 3. **Upload the file.** Before any upload, tell the user the list goes to VOYGR's service,
    and offer to leave out columns the job doesn't need.
    If they haven't said what they want filled or checked, ask that first.
-   Explain that the job needs the name and address columns and any column they
-   want filled or checked, even if it is partly empty: without it, rows that
-   already have a value count as empty and can cost credits. Never send a
-   column they refused: if the job needs it, say so and wait for their
-   decision.
+   Explain that the job needs the name and address columns and any column
+   already in the list that they want filled or checked, even if it is partly
+   empty: without it, rows that already have a value count as empty and can
+   cost credits. VOYGR adds the column for a requested field the list doesn't
+   have. Never send a column they refused: if the job needs it, say so and
+   wait for their decision.
    If the user leaves columns out, save a copy with only the agreed columns as
    `<name>.upload.csv` next to the original, where `<name>` is the original
    file name without `.csv`, and have them upload that copy. If

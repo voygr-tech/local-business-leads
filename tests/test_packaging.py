@@ -69,11 +69,12 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      "   Before any upload, tell the user the list goes to VOYGR's service,\n"
      "   and offer to leave out columns the job doesn't need.\n"
      "   If they haven't said what they want filled or checked, ask that first.\n"
-     "   Explain that the job needs the name and address columns and any column they\n"
-     "   want filled or checked, even if it is partly empty: without it, rows that\n"
-     "   already have a value count as empty and can cost credits. Never send a\n"
-     "   column they refused: if the job needs it, say so and wait for their\n"
-     "   decision. For\n"
+     "   Explain that the job needs the name and address columns and any column\n"
+     "   already in the list that they want filled or checked, even if it is partly\n"
+     "   empty: without it, rows that already have a value count as empty and can\n"
+     "   cost credits. VOYGR adds the column for a requested field the list doesn't\n"
+     "   have. Never send a column they refused: if the job needs it, say so and\n"
+     "   wait for their decision. For\n"
      "   the user's own file, use `places_upload_link`. If they leave columns out,\n"
      "   ask them to remove those columns from the file before they upload it. Use\n"
      "   `places_upload` only for a small pasted table, after the user answers, and\n"
@@ -1136,9 +1137,10 @@ class TestUploadNotice(unittest.TestCase):
         # so the job is agreed first (local-business-leads#17), and what it
         # needs never overrides a refusal (local-business-data#8).
         rules = ("If they haven't said what they want filled or checked, ask that first. "
-                 "Explain that the job needs the name and address columns and any column they want "
-                 "filled or checked, even if it is partly empty: without it, rows that already have "
-                 "a value count as empty and can cost credits. Never send a column they refused: "
+                 "Explain that the job needs the name and address columns and any column already in "
+                 "the list that they want filled or checked, even if it is partly empty: without it, "
+                 "rows that already have a value count as empty and can cost credits. VOYGR adds the "
+                 "column for a requested field the list doesn't have. Never send a column they refused: "
                  "if the job needs it, say so and wait for their decision.")
         for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
             with self.subTest(path=str(path.relative_to(ROOT))):
