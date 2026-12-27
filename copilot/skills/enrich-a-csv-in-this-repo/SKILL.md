@@ -38,7 +38,7 @@ environment variables. Do not call the VOYGR HTTP API directly.
 ## Workflow
 
 1. **Find the CSV.** Look for `.csv` files in the repository (skip build,
-   vendor and dependency folders). If the user named a file, use it. If there
+   vendor and dependency folders, and any `*.upload.csv` copy from step 3). If the user named a file, use it. If there
    is more than one candidate, list them and ask which one. Read the header row
    and the row count.
 2. **Map the columns.** Use `references/columns.md` to match the headers to
@@ -47,9 +47,17 @@ environment variables. Do not call the VOYGR HTTP API directly.
    is unclear, ask which column holds it; never guess.
 3. **Upload the file.** Before any upload, tell the user the list goes to VOYGR's service,
    and offer to leave out columns the job doesn't need.
+   If the user leaves columns out, save a copy with only the agreed columns as
+   `<name>.upload.csv` next to the original, where `<name>` is the original
+   file name without `.csv`, and have them upload that copy. Always keep the
+   name and address columns mapped in step 2, since the job needs them. If
+   `<name>.upload.csv` already exists, ask the user before replacing it. Tell
+   them it is a temporary copy to delete after the upload, and not to commit
+   it, and that the enriched file will not have the left-out columns.
    Call `places_upload_link` and give the user the link
    exactly as returned. Tell them to open it in the browser and drop the CSV
-   file from the repository onto the page, then say when it is done. When they
+   file from the repository, or the trimmed copy if you made one, onto the
+   page, then say when it is done. When they
    do, call `places_lists`; the new list comes first. Read the `upload_report`
    (rows accepted and rejected, the most common rejection reasons and the
    column notes) and show the `preview`. Say which of the user's columns were read as

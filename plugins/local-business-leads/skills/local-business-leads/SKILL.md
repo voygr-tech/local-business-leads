@@ -87,8 +87,11 @@ Stay inside what the VOYGR tools return:
    other requested facts; `places_check` verifies names and addresses.
    Before any upload, tell the user the list goes to VOYGR's service,
    and offer to leave out columns the job doesn't need. For
-   the user's own file, use `places_upload_link`. Use `places_upload` only for
-   a small pasted table.
+   the user's own file, use `places_upload_link`. If they leave columns out,
+   ask them to remove those columns from the file before they upload it. Use
+   `places_upload` only for a small pasted table, after the user answers, and
+   send only the columns they agreed to. If they have already seen this notice
+   and said what to send, don't ask again.
 4. Every paid action asks the user first, with a price. Before the first paid
    call, work out an "up to N credits" price from the free tools:
    `places_count`'s price per place times the places to import, or

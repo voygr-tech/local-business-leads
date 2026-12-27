@@ -46,7 +46,7 @@ def manifest():
 # action now asks once, on a price from the free tools, before the first paid
 # call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e and 01a297c8; poi_enrichment#1897,
 # Eng Lead, VOYG-1515 01a2b36f), and where the user hears that an upload goes to
-# VOYGR first (Eng Lead, VOYG-1438 01a2b69a).
+# VOYGR and answers first (Eng Lead, VOYG-1438 01a2b69a and 01a2b6a7).
 WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
     (('2. Before `places_find`, tell the user how many places you will import and\n'
      '   that each imported place costs credits. Get their approval before calling\n'
@@ -63,11 +63,16 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      '   what a field costs; agree the rows, fields and checks with the user, then\n'
      '   run `places_fill` or `places_check` through step 4. Use')),
     ((" For\n"
-     "   the user's own file, use `places_upload_link`."),
+     "   the user's own file, use `places_upload_link`. Use `places_upload` only for\n"
+     "   a small pasted table."),
      ("\n"
      "   Before any upload, tell the user the list goes to VOYGR's service,\n"
      "   and offer to leave out columns the job doesn't need. For\n"
-     "   the user's own file, use `places_upload_link`.")),
+     "   the user's own file, use `places_upload_link`. If they leave columns out,\n"
+     "   ask them to remove those columns from the file before they upload it. Use\n"
+     "   `places_upload` only for a small pasted table, after the user answers, and\n"
+     "   send only the columns they agreed to. If they have already seen this notice\n"
+     "   and said what to send, don't ask again.")),
     (('4. A paid tool can return `needs_confirmation` with a `confirm_token` when its\n'
      "   quote exceeds the account's MCP confirmation limit. Show the quoted cost\n"
      '   and scope to the user. After the user confirms, call the same tool again\n'
@@ -1082,6 +1087,43 @@ class TestUploadNotice(unittest.TestCase):
                 workflow = " ".join(section(path.read_text(), "## Workflow").split())
                 self.assertEqual(workflow.count(self.NOTICE), 1)
                 self.assertLess(workflow.index(self.NOTICE), workflow.index("`places_upload"))
+
+    def workflow(self, path):
+        return " ".join(section(path.read_text(), "## Workflow").split())
+
+    # Greptile P1: an offer to drop columns means nothing if the table has
+    # already gone (Eng Lead, VOYG-1438 01a2b6a7).
+    def test_a_pasted_table_waits_for_the_answer(self):
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                w = self.workflow(path)
+                self.assertIn("Use `places_upload` only for a small pasted table, after the user "
+                              "answers, and send only the columns they agreed to.", w)
+                self.assertIn("If they have already seen this notice and said what to send, don't ask again.", w)
+
+    def test_dropped_columns_leave_the_file_before_the_upload(self):
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertRegex(self.workflow(path),
+                                 r"(?i)if they leave columns out, ask them to remove those columns "
+                                 r"from the file before they upload it")
+
+    def test_copilot_uploads_a_trimmed_copy(self):
+        steps = re.split(r"(?m)^(?=\d+\. \*\*)", section(COPILOT_CSV_SKILL.read_text(), "## Workflow"))
+        find, upload = (" ".join(steps[n].split()) for n in (1, 3))
+        self.assertIn("**Find the CSV.**", find)
+        self.assertRegex(find, r"skip [^.]*`\*\.upload\.csv`")
+        self.assertIn("**Upload the file.**", upload)
+        copy = upload.index("save a copy with only the agreed columns as `<name>.upload.csv`")
+        self.assertLess(copy, upload.index("Call `places_upload_link`"))
+        for pattern in (r"have them upload that copy",
+                        r"always keep the name and address columns mapped in step 2",
+                        r"if `<name>\.upload\.csv` already exists, ask [^.]*before replacing it",
+                        r"temporary copy to delete after the upload, and not to commit it",
+                        r"enriched file will not have the left-out columns",
+                        r"drop the CSV file from the repository, or the trimmed copy if you made one,"):
+            with self.subTest(pattern=pattern):
+                self.assertRegex(upload, "(?i)" + pattern)
 
 
 if __name__ == "__main__":
