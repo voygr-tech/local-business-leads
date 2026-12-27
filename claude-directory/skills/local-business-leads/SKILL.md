@@ -4,7 +4,7 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.8"
+  version: "0.3.9"
   author: voygr-tech
 ---
 
@@ -66,7 +66,9 @@ Stay inside what the VOYGR tools return:
 3. Use `places_fields` to see fields, checks and their rates. The rates explain
    what a field costs; agree the rows, fields and checks with the user, then
    run `places_fill` or `places_check` through step 4. Use `places_fill` for owners, contacts and
-   other requested facts; `places_check` verifies names and addresses. For
+   other requested facts; `places_check` verifies names and addresses.
+   Before any upload, tell the user the list goes to VOYGR's service,
+   and offer to leave out columns the job doesn't need. For
    the user's own file, use `places_upload_link`. Use `places_upload` only for
    a small pasted table.
 4. Every paid action asks the user first, with a price. Before the first paid

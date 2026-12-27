@@ -3,7 +3,7 @@ name: enrich-a-csv-in-this-repo
 description: "Enrich a CSV of US businesses kept in this repository with VOYGR: fill missing phones, websites, hours and owners, flag closed or moved places, and write the result next to the original file. Use when the user requests VOYGR enrichment for a business CSV in the repo."
 license: MIT
 metadata:
-  version: "0.5.1"
+  version: "0.5.2"
   author: voygr-tech
 ---
 
@@ -45,7 +45,9 @@ environment variables. Do not call the VOYGR HTTP API directly.
    the place fields: name, address, city, state, zip, phone, website. Show the
    user the mapping and ask them to confirm it. If the name or address column
    is unclear, ask which column holds it; never guess.
-3. **Upload the file.** Call `places_upload_link` and give the user the link
+3. **Upload the file.** Before any upload, tell the user the list goes to VOYGR's service,
+   and offer to leave out columns the job doesn't need.
+   Call `places_upload_link` and give the user the link
    exactly as returned. Tell them to open it in the browser and drop the CSV
    file from the repository onto the page, then say when it is done. When they
    do, call `places_lists`; the new list comes first. Read the `upload_report`

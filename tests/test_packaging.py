@@ -45,7 +45,8 @@ def manifest():
 # The workflow and shortlist are the 0.2.6 snapshot's, except where every paid
 # action now asks once, on a price from the free tools, before the first paid
 # call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e and 01a297c8; poi_enrichment#1897,
-# Eng Lead, VOYG-1515 01a2b36f).
+# Eng Lead, VOYG-1515 01a2b36f), and where the user hears that an upload goes to
+# VOYGR first (Eng Lead, VOYG-1438 01a2b69a).
 WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
     (('2. Before `places_find`, tell the user how many places you will import and\n'
      '   that each imported place costs credits. Get their approval before calling\n'
@@ -61,6 +62,12 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      ('3. Use `places_fields` to see fields, checks and their rates. The rates explain\n'
      '   what a field costs; agree the rows, fields and checks with the user, then\n'
      '   run `places_fill` or `places_check` through step 4. Use')),
+    ((" For\n"
+     "   the user's own file, use `places_upload_link`."),
+     ("\n"
+     "   Before any upload, tell the user the list goes to VOYGR's service,\n"
+     "   and offer to leave out columns the job doesn't need. For\n"
+     "   the user's own file, use `places_upload_link`.")),
     (('4. A paid tool can return `needs_confirmation` with a `confirm_token` when its\n'
      "   quote exceeds the account's MCP confirmation limit. Show the quoted cost\n"
      '   and scope to the user. After the user confirms, call the same tool again\n'
@@ -238,7 +245,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.8"})
+                         {"0.3.9"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -276,7 +283,7 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertLessEqual(set(m), allowed)
         self.assertEqual(m["$schema"], AGENT_PLUGINS)
         self.assertEqual(m["name"], "local-business-leads")
-        self.assertEqual(m["version"], "0.5.1")
+        self.assertEqual(m["version"], "0.5.2")
         self.assertTrue(m["description"].startswith("3 workflow skills ("))
         self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
         self.assertTrue(6 <= len(m["keywords"]) <= 10)
@@ -299,7 +306,7 @@ class TestCopilotPackage(unittest.TestCase):
             with self.subTest(skill=name):
                 meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
                 self.assertEqual(meta["name"], name)
-                self.assertEqual(meta["metadata"]["version"], "0.5.1")
+                self.assertEqual(meta["metadata"]["version"], "0.5.2")
 
     def test_no_broad_lead_search_skill(self):
         self.assertFalse((COPILOT / "skills/local-business-leads").exists())
@@ -1060,6 +1067,21 @@ class TestConfirmStep(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(ROOT))):
                 text = " ".join(path.read_text().split())
                 self.assertNotIn("confirmation limit", text)
+
+
+class TestUploadNotice(unittest.TestCase):
+    """ClawHub's scan flagged that an upload sends the user's list to VOYGR
+    without saying so first (Eng Lead, VOYG-1438 01a2b69a)."""
+
+    NOTICE = ("Before any upload, tell the user the list goes to VOYGR's service, "
+              "and offer to leave out columns the job doesn't need.")
+
+    def test_notice_comes_before_the_first_upload_tool(self):
+        for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                workflow = " ".join(section(path.read_text(), "## Workflow").split())
+                self.assertEqual(workflow.count(self.NOTICE), 1)
+                self.assertLess(workflow.index(self.NOTICE), workflow.index("`places_upload"))
 
 
 if __name__ == "__main__":
