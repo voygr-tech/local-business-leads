@@ -50,14 +50,20 @@ environment variables. Do not call the VOYGR HTTP API directly.
    If the user leaves columns out, save a copy with only the agreed columns as
    `<name>.upload.csv` next to the original, where `<name>` is the original
    file name without `.csv`, and have them upload that copy. Always keep the
-   name and address columns mapped in step 2, since the job needs them. If
+   name and address columns mapped in step 2, since the job needs them, and
+   any column they want filled or checked, even
+   if it is partly empty: without it, rows that already have a value count as
+   empty and can cost credits. If
    `<name>.upload.csv` already exists, ask the user before replacing it. Tell
    them it is a temporary copy to delete after the upload, and not to commit
    it, and that the enriched file will not have the left-out columns.
+   When columns are left out, give the link only once the copy exists and has
+   only the agreed columns. If it can't be made, offer another name ending in `.upload.csv` or stop; never fall back
+   to the original file.
    Call `places_upload_link` and give the user the link
    exactly as returned. Tell them to open it in the browser and drop the CSV
-   file from the repository, or the trimmed copy if you made one, onto the
-   page, then say when it is done. When they
+   file from the repository, or only the trimmed copy if they left columns
+   out, onto the page, then say when it is done. When they
    do, call `places_lists`; the new list comes first. Read the `upload_report`
    (rows accepted and rejected, the most common rejection reasons and the
    column notes) and show the `preview`. Say which of the user's columns were read as

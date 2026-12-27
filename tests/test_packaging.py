@@ -67,7 +67,10 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      "   a small pasted table."),
      ("\n"
      "   Before any upload, tell the user the list goes to VOYGR's service,\n"
-     "   and offer to leave out columns the job doesn't need. For\n"
+     "   and offer to leave out columns the job doesn't need.\n"
+     "   Keep the name and address columns, and any column they want filled or checked, even\n"
+     "   if it is partly empty: without it, rows that already have a value count as\n"
+     "   empty and can cost credits. For\n"
      "   the user's own file, use `places_upload_link`. If they leave columns out,\n"
      "   ask them to remove those columns from the file before they upload it. Use\n"
      "   `places_upload` only for a small pasted table, after the user answers, and\n"
@@ -1121,9 +1124,32 @@ class TestUploadNotice(unittest.TestCase):
                         r"if `<name>\.upload\.csv` already exists, ask [^.]*before replacing it",
                         r"temporary copy to delete after the upload, and not to commit it",
                         r"enriched file will not have the left-out columns",
-                        r"drop the CSV file from the repository, or the trimmed copy if you made one,"):
+                        r"drop the CSV file from the repository, or only the trimmed copy if they left columns out,"):
             with self.subTest(pattern=pattern):
                 self.assertRegex(upload, "(?i)" + pattern)
+
+    def test_columns_to_fill_are_kept(self):
+        # Greptile P1, local-business-data#8: without a partly filled column,
+        # an empty_only fill prices the rows that already have a value.
+        for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                w = self.workflow(path)
+                keep = w.index("any column they want filled or checked, even if it is partly empty: "
+                               "without it, rows that already have a value count as empty and can cost credits.")
+                self.assertRegex(w[:keep], r"(?i)keep the name and address columns[^.]*$")
+                self.assertLess(keep, w.index("`places_upload"))
+
+    def test_copilot_never_falls_back_to_the_original(self):
+        # Greptile P1, PR #17: no copy (declined or failed) must not mean the
+        # untrimmed file is uploaded.
+        w = self.workflow(COPILOT_CSV_SKILL)
+        guard = w.index("When columns are left out, give the link only once the copy exists "
+                        "and has only the agreed columns.")
+        self.assertLess(guard, w.index("Call `places_upload_link`"))
+        self.assertIn("If it can't be made, offer another name ending in `.upload.csv` or stop; "
+                      "never fall back to the original file.", w)
+        self.assertIn("drop the CSV file from the repository, or only the trimmed copy if they left columns out,", w)
+        self.assertNotIn("if you made one", w)
 
 
 if __name__ == "__main__":

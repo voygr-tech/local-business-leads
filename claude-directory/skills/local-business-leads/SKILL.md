@@ -68,7 +68,10 @@ Stay inside what the VOYGR tools return:
    run `places_fill` or `places_check` through step 4. Use `places_fill` for owners, contacts and
    other requested facts; `places_check` verifies names and addresses.
    Before any upload, tell the user the list goes to VOYGR's service,
-   and offer to leave out columns the job doesn't need. For
+   and offer to leave out columns the job doesn't need.
+   Keep the name and address columns, and any column they want filled or checked, even
+   if it is partly empty: without it, rows that already have a value count as
+   empty and can cost credits. For
    the user's own file, use `places_upload_link`. If they leave columns out,
    ask them to remove those columns from the file before they upload it. Use
    `places_upload` only for a small pasted table, after the user answers, and
