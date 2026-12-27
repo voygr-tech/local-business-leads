@@ -68,9 +68,12 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      ("\n"
      "   Before any upload, tell the user the list goes to VOYGR's service,\n"
      "   and offer to leave out columns the job doesn't need.\n"
-     "   Keep the name and address columns, and any column they want filled or checked, even\n"
-     "   if it is partly empty: without it, rows that already have a value count as\n"
-     "   empty and can cost credits. For\n"
+     "   If they haven't said what they want filled or checked, ask that first.\n"
+     "   Explain that the job needs the name and address columns and any column they\n"
+     "   want filled or checked, even if it is partly empty: without it, rows that\n"
+     "   already have a value count as empty and can cost credits. Never send a\n"
+     "   column they refused: if the job needs it, say so and wait for their\n"
+     "   decision. For\n"
      "   the user's own file, use `places_upload_link`. If they leave columns out,\n"
      "   ask them to remove those columns from the file before they upload it. Use\n"
      "   `places_upload` only for a small pasted table, after the user answers, and\n"
@@ -1120,7 +1123,6 @@ class TestUploadNotice(unittest.TestCase):
         copy = upload.index("save a copy with only the agreed columns as `<name>.upload.csv`")
         self.assertLess(copy, upload.index("Call `places_upload_link`"))
         for pattern in (r"have them upload that copy",
-                        r"always keep the name and address columns mapped in step 2",
                         r"if `<name>\.upload\.csv` already exists, ask [^.]*before replacing it",
                         r"temporary copy to delete after the upload, and not to commit it",
                         r"enriched file will not have the left-out columns",
@@ -1128,16 +1130,22 @@ class TestUploadNotice(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertRegex(upload, "(?i)" + pattern)
 
-    def test_columns_to_fill_are_kept(self):
-        # Greptile P1, local-business-data#8: without a partly filled column,
-        # an empty_only fill prices the rows that already have a value.
+    def test_the_user_decides_which_columns_go(self):
+        # Greptile P1s: without a partly filled column, an empty_only fill
+        # prices the rows that already have a value (local-business-data#8);
+        # so the job is agreed first (local-business-leads#17), and what it
+        # needs never overrides a refusal (local-business-data#8).
+        rules = ("If they haven't said what they want filled or checked, ask that first. "
+                 "Explain that the job needs the name and address columns and any column they want "
+                 "filled or checked, even if it is partly empty: without it, rows that already have "
+                 "a value count as empty and can cost credits. Never send a column they refused: "
+                 "if the job needs it, say so and wait for their decision.")
         for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
             with self.subTest(path=str(path.relative_to(ROOT))):
                 w = self.workflow(path)
-                keep = w.index("any column they want filled or checked, even if it is partly empty: "
-                               "without it, rows that already have a value count as empty and can cost credits.")
-                self.assertRegex(w[:keep], r"(?i)keep the name and address columns[^.]*$")
-                self.assertLess(keep, w.index("`places_upload"))
+                self.assertIn(self.NOTICE + " " + rules, w)
+                self.assertLess(w.index(rules), w.index("`places_upload"))
+                self.assertNotRegex(w, r"(?i)(^|[.] |always )keep the name and address")
 
     def test_copilot_never_falls_back_to_the_original(self):
         # Greptile P1, PR #17: no copy (declined or failed) must not mean the
