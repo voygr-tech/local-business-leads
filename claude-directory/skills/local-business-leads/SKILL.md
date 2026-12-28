@@ -4,7 +4,7 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.8"
+  version: "0.3.9"
   author: voygr-tech
 ---
 
@@ -66,9 +66,21 @@ Stay inside what the VOYGR tools return:
 3. Use `places_fields` to see fields, checks and their rates. The rates explain
    what a field costs; agree the rows, fields and checks with the user, then
    run `places_fill` or `places_check` through step 4. Use `places_fill` for owners, contacts and
-   other requested facts; `places_check` verifies names and addresses. For
-   the user's own file, use `places_upload_link`. Use `places_upload` only for
-   a small pasted table.
+   other requested facts; `places_check` verifies names and addresses.
+   Before any upload, tell the user the list goes to VOYGR's service,
+   and offer to leave out columns the job doesn't need.
+   If they haven't said what they want filled or checked, ask that first.
+   Explain that the job needs the name and address columns and any column
+   already in the list that they want filled or checked, even if it is partly
+   empty: without it, rows that already have a value count as empty and can
+   cost credits. VOYGR adds the column for a requested field the list doesn't
+   have. Never send a column they refused: if the job needs it, say so and
+   wait for their decision. For
+   the user's own file, use `places_upload_link`. If they leave columns out,
+   ask them to remove those columns from the file before they upload it. Use
+   `places_upload` only for a small pasted table, after the user answers, and
+   send only the columns they agreed to. If they have already seen this notice
+   and said what to send, don't ask again.
 4. Every paid action asks the user first, with a price. Before the first paid
    call, work out an "up to N credits" price from the free tools:
    `places_count`'s price per place times the places to import, or

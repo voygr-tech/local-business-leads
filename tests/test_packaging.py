@@ -45,7 +45,8 @@ def manifest():
 # The workflow and shortlist are the 0.2.6 snapshot's, except where every paid
 # action now asks once, on a price from the free tools, before the first paid
 # call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e and 01a297c8; poi_enrichment#1897,
-# Eng Lead, VOYG-1515 01a2b36f).
+# Eng Lead, VOYG-1515 01a2b36f), and where the user hears that an upload goes to
+# VOYGR and answers first (Eng Lead, VOYG-1438 01a2b69a and 01a2b6a7).
 WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
     (('2. Before `places_find`, tell the user how many places you will import and\n'
      '   that each imported place costs credits. Get their approval before calling\n'
@@ -61,6 +62,24 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      ('3. Use `places_fields` to see fields, checks and their rates. The rates explain\n'
      '   what a field costs; agree the rows, fields and checks with the user, then\n'
      '   run `places_fill` or `places_check` through step 4. Use')),
+    ((" For\n"
+     "   the user's own file, use `places_upload_link`. Use `places_upload` only for\n"
+     "   a small pasted table."),
+     ("\n"
+     "   Before any upload, tell the user the list goes to VOYGR's service,\n"
+     "   and offer to leave out columns the job doesn't need.\n"
+     "   If they haven't said what they want filled or checked, ask that first.\n"
+     "   Explain that the job needs the name and address columns and any column\n"
+     "   already in the list that they want filled or checked, even if it is partly\n"
+     "   empty: without it, rows that already have a value count as empty and can\n"
+     "   cost credits. VOYGR adds the column for a requested field the list doesn't\n"
+     "   have. Never send a column they refused: if the job needs it, say so and\n"
+     "   wait for their decision. For\n"
+     "   the user's own file, use `places_upload_link`. If they leave columns out,\n"
+     "   ask them to remove those columns from the file before they upload it. Use\n"
+     "   `places_upload` only for a small pasted table, after the user answers, and\n"
+     "   send only the columns they agreed to. If they have already seen this notice\n"
+     "   and said what to send, don't ask again.")),
     (('4. A paid tool can return `needs_confirmation` with a `confirm_token` when its\n'
      "   quote exceeds the account's MCP confirmation limit. Show the quoted cost\n"
      '   and scope to the user. After the user confirms, call the same tool again\n'
@@ -238,7 +257,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.8"})
+                         {"0.3.9"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -276,7 +295,7 @@ class TestCopilotPackage(unittest.TestCase):
         self.assertLessEqual(set(m), allowed)
         self.assertEqual(m["$schema"], AGENT_PLUGINS)
         self.assertEqual(m["name"], "local-business-leads")
-        self.assertEqual(m["version"], "0.5.1")
+        self.assertEqual(m["version"], "0.5.2")
         self.assertTrue(m["description"].startswith("3 workflow skills ("))
         self.assertTrue(m["description"].endswith("on top of the hosted VOYGR places MCP server."))
         self.assertTrue(6 <= len(m["keywords"]) <= 10)
@@ -299,7 +318,7 @@ class TestCopilotPackage(unittest.TestCase):
             with self.subTest(skill=name):
                 meta, _ = frontmatter(COPILOT / "skills" / name / "SKILL.md")
                 self.assertEqual(meta["name"], name)
-                self.assertEqual(meta["metadata"]["version"], "0.5.1")
+                self.assertEqual(meta["metadata"]["version"], "0.5.2")
 
     def test_no_broad_lead_search_skill(self):
         self.assertFalse((COPILOT / "skills/local-business-leads").exists())
@@ -1060,6 +1079,87 @@ class TestConfirmStep(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(ROOT))):
                 text = " ".join(path.read_text().split())
                 self.assertNotIn("confirmation limit", text)
+
+
+class TestUploadNotice(unittest.TestCase):
+    """ClawHub's scan flagged that an upload sends the user's list to VOYGR
+    without saying so first (Eng Lead, VOYG-1438 01a2b69a)."""
+
+    NOTICE = ("Before any upload, tell the user the list goes to VOYGR's service, "
+              "and offer to leave out columns the job doesn't need.")
+
+    def test_notice_comes_before_the_first_upload_tool(self):
+        for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                workflow = " ".join(section(path.read_text(), "## Workflow").split())
+                self.assertEqual(workflow.count(self.NOTICE), 1)
+                self.assertLess(workflow.index(self.NOTICE), workflow.index("`places_upload"))
+
+    def workflow(self, path):
+        return " ".join(section(path.read_text(), "## Workflow").split())
+
+    # Greptile P1: an offer to drop columns means nothing if the table has
+    # already gone (Eng Lead, VOYG-1438 01a2b6a7).
+    def test_a_pasted_table_waits_for_the_answer(self):
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                w = self.workflow(path)
+                self.assertIn("Use `places_upload` only for a small pasted table, after the user "
+                              "answers, and send only the columns they agreed to.", w)
+                self.assertIn("If they have already seen this notice and said what to send, don't ask again.", w)
+
+    def test_dropped_columns_leave_the_file_before_the_upload(self):
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertRegex(self.workflow(path),
+                                 r"(?i)if they leave columns out, ask them to remove those columns "
+                                 r"from the file before they upload it")
+
+    def test_copilot_uploads_a_trimmed_copy(self):
+        steps = re.split(r"(?m)^(?=\d+\. \*\*)", section(COPILOT_CSV_SKILL.read_text(), "## Workflow"))
+        find, upload = (" ".join(steps[n].split()) for n in (1, 3))
+        self.assertIn("**Find the CSV.**", find)
+        self.assertRegex(find, r"skip [^.]*`\*\.upload\.csv`")
+        self.assertIn("**Upload the file.**", upload)
+        copy = upload.index("save a copy with only the agreed columns as `<name>.upload.csv`")
+        self.assertLess(copy, upload.index("Call `places_upload_link`"))
+        for pattern in (r"have them upload that copy",
+                        r"if `<name>\.upload\.csv` already exists, ask [^.]*before replacing it",
+                        r"temporary copy to delete after the upload, and not to commit it",
+                        r"enriched file will not have the left-out columns",
+                        r"drop the CSV file from the repository, or only the trimmed copy if they left columns out,"):
+            with self.subTest(pattern=pattern):
+                self.assertRegex(upload, "(?i)" + pattern)
+
+    def test_the_user_decides_which_columns_go(self):
+        # Greptile P1s: without a partly filled column, an empty_only fill
+        # prices the rows that already have a value (local-business-data#8);
+        # so the job is agreed first (local-business-leads#17), and what it
+        # needs never overrides a refusal (local-business-data#8).
+        rules = ("If they haven't said what they want filled or checked, ask that first. "
+                 "Explain that the job needs the name and address columns and any column already in "
+                 "the list that they want filled or checked, even if it is partly empty: without it, "
+                 "rows that already have a value count as empty and can cost credits. VOYGR adds the "
+                 "column for a requested field the list doesn't have. Never send a column they refused: "
+                 "if the job needs it, say so and wait for their decision.")
+        for path in (*LEADS_SKILL_COPIES, COPILOT_CSV_SKILL):
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                w = self.workflow(path)
+                self.assertIn(self.NOTICE + " " + rules, w)
+                self.assertLess(w.index(rules), w.index("`places_upload"))
+                self.assertNotRegex(w, r"(?i)(^|[.] |always )keep the name and address")
+
+    def test_copilot_never_falls_back_to_the_original(self):
+        # Greptile P1, PR #17: no copy (declined or failed) must not mean the
+        # untrimmed file is uploaded.
+        w = self.workflow(COPILOT_CSV_SKILL)
+        guard = w.index("When columns are left out, give the link only once the copy exists "
+                        "and has only the agreed columns.")
+        self.assertLess(guard, w.index("Call `places_upload_link`"))
+        self.assertIn("If it can't be made, offer another name ending in `.upload.csv` or stop; "
+                      "never fall back to the original file.", w)
+        self.assertIn("drop the CSV file from the repository, or only the trimmed copy if they left columns out,", w)
+        self.assertNotIn("if you made one", w)
 
 
 if __name__ == "__main__":

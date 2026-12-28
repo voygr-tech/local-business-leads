@@ -3,7 +3,7 @@ name: enrich-a-csv-in-this-repo
 description: "Enrich a CSV of US businesses kept in this repository with VOYGR: fill missing phones, websites, hours and owners, flag closed or moved places, and write the result next to the original file. Use when the user requests VOYGR enrichment for a business CSV in the repo."
 license: MIT
 metadata:
-  version: "0.5.1"
+  version: "0.5.2"
   author: voygr-tech
 ---
 
@@ -38,16 +38,35 @@ environment variables. Do not call the VOYGR HTTP API directly.
 ## Workflow
 
 1. **Find the CSV.** Look for `.csv` files in the repository (skip build,
-   vendor and dependency folders). If the user named a file, use it. If there
+   vendor and dependency folders, and any `*.upload.csv` copy from step 3). If the user named a file, use it. If there
    is more than one candidate, list them and ask which one. Read the header row
    and the row count.
 2. **Map the columns.** Use `references/columns.md` to match the headers to
    the place fields: name, address, city, state, zip, phone, website. Show the
    user the mapping and ask them to confirm it. If the name or address column
    is unclear, ask which column holds it; never guess.
-3. **Upload the file.** Call `places_upload_link` and give the user the link
+3. **Upload the file.** Before any upload, tell the user the list goes to VOYGR's service,
+   and offer to leave out columns the job doesn't need.
+   If they haven't said what they want filled or checked, ask that first.
+   Explain that the job needs the name and address columns and any column
+   already in the list that they want filled or checked, even if it is partly
+   empty: without it, rows that already have a value count as empty and can
+   cost credits. VOYGR adds the column for a requested field the list doesn't
+   have. Never send a column they refused: if the job needs it, say so and
+   wait for their decision.
+   If the user leaves columns out, save a copy with only the agreed columns as
+   `<name>.upload.csv` next to the original, where `<name>` is the original
+   file name without `.csv`, and have them upload that copy. If
+   `<name>.upload.csv` already exists, ask the user before replacing it. Tell
+   them it is a temporary copy to delete after the upload, and not to commit
+   it, and that the enriched file will not have the left-out columns.
+   When columns are left out, give the link only once the copy exists and has
+   only the agreed columns. If it can't be made, offer another name ending in `.upload.csv` or stop; never fall back
+   to the original file.
+   Call `places_upload_link` and give the user the link
    exactly as returned. Tell them to open it in the browser and drop the CSV
-   file from the repository onto the page, then say when it is done. When they
+   file from the repository, or only the trimmed copy if they left columns
+   out, onto the page, then say when it is done. When they
    do, call `places_lists`; the new list comes first. Read the `upload_report`
    (rows accepted and rejected, the most common rejection reasons and the
    column notes) and show the `preview`. Say which of the user's columns were read as
