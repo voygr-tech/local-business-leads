@@ -46,7 +46,9 @@ def manifest():
 # action now asks once, on a price from the free tools, before the first paid
 # call (ZBVO-452; Eng Lead, VOYG-1438 01a2952e and 01a297c8; poi_enrichment#1897,
 # Eng Lead, VOYG-1515 01a2b36f), and where the user hears that an upload goes to
-# VOYGR and answers first (Eng Lead, VOYG-1438 01a2b69a and 01a2b6a7).
+# VOYGR and answers first (Eng Lead, VOYG-1438 01a2b69a and 01a2b6a7). The agreed
+# price goes in the paid call itself, and nothing promises a free look at the
+# places (Eng Lead, VOYG-1515 01a2c001 and 01a2c126).
 WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
     (('2. Before `places_find`, tell the user how many places you will import and\n'
      '   that each imported place costs credits. Get their approval before calling\n'
@@ -89,12 +91,11 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      "   `places_count`'s price per place times the places to import, or\n"
      "   `places_fields`' per-place prices times the rows the call fills or checks\n"
      "   (for an `empty_only` fill, each field's empty rows). Show it with the scope\n"
-     '   and get one approval. Then call the tool without `confirm_token`: nothing\n'
-     '   is spent, and it returns `needs_confirmation` with its exact quote and a\n'
-     '   `confirm_token`. If the quote is higher than the approved price, show the\n'
-     '   new quote and ask again. Once the user has approved a price at least as\n'
-     '   high as the quote, call the same tool again with exactly the same\n'
-     '   arguments plus `confirm_token`, changing or adding nothing.')),
+     '   and get one approval. Then call the tool with `max_credits` set to that\n'
+     '   price. If it answers `needs_confirmation`, the quote is higher: show it and\n'
+     '   ask again.')),
+    (('count and preview the same query for free'),
+     ('count the same query for free')),
     (('Quote a small pilot fill if needed, and get\n'
      '   approval for its charge too.'),
      ('Run a small pilot fill if needed, through\n'
@@ -257,7 +258,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.9"})
+                         {"0.3.10"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -1013,31 +1014,38 @@ class TestScope(unittest.TestCase):
 
 
 class TestConfirmStep(unittest.TestCase):
-    """The server asks before every paid call (ZBVO-452, spend_gate), and the
-    confirm token is bound to the exact arguments (Eng Lead 01a2952e)."""
+    """The server asks before every paid call that carries no agreed price
+    (ZBVO-452, spend_gate). The Leads skill sends the agreed price; the Copilot
+    CSV skill still sends the confirm token."""
 
     def workflow(self, path):
         return " ".join(section(path.read_text(), "## Workflow").split())
 
-    def test_every_paid_call_is_priced_first_then_quoted(self):
-        # poi_enrichment#1897: a permission box shown before any price was
-        # denied. The price comes from the free tools before the first paid
-        # call; the server's quote then runs it unless it is higher
-        # (Eng Lead, VOYG-1515 01a2b36f).
+    def test_every_paid_call_is_priced_first_and_carries_the_price(self):
+        # poi_enrichment#1897 and #1997: a permission box shown before any price
+        # was denied, and a second one showed a code. The price comes from the
+        # free tools, and one paid call carries it (Eng Lead, VOYG-1515 01a2c001).
         for path in LEADS_SKILL_COPIES:
             with self.subTest(path=str(path.relative_to(ROOT))):
                 w = self.workflow(path)
                 self.assertRegex(w, r"(?i)every paid action asks the user first, with a price")
                 self.assertRegex(w, r'(?i)work out an "up to N credits" price from the free tools')
-                self.assertRegex(w, r"(?i)without `confirm_token`: nothing is spent, and it returns `needs_confirmation`")
                 # Greptile, local-business-data#7: an empty_only fill is priced
-                # on the empty rows, and an approved higher quote still gets
-                # its token call.
+                # on the empty rows.
                 self.assertRegex(w, r"(?i)for an `empty_only` fill, each field's empty rows")
-                self.assertRegex(w, r"(?i)if the quote is higher than the approved price, show the new quote and ask again")
-                self.assertLess(w.index("ask again"), w.index("Once the user has approved a price at least as high as the quote"))
-                self.assertRegex(w, r"(?i)exactly the same arguments plus `confirm_token`")
-                self.assertRegex(w, r"(?i)changing or adding nothing")
+                self.assertIn("get one approval. Then call the tool with `max_credits` set to that price. "
+                              "If it answers `needs_confirmation`, the quote is higher: show it and ask again.", w)
+                self.assertNotIn("confirm_token", path.read_text())
+
+    def test_no_leads_skill_promises_a_free_look_at_the_places(self):
+        # The places appear only after the paid import. Told to "preview" a
+        # search for free, an assistant sent a paid call with no price
+        # (Eng Lead, VOYG-1515 01a2c126).
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertNotIn("preview", path.read_text().lower())
+                self.assertIn("count the same query for free",
+                              self.section_text(path, "## Qualified prospect shortlist"))
 
     def section_text(self, path, heading):
         return " ".join(section(path.read_text(), heading).split())
