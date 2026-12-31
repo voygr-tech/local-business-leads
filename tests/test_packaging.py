@@ -110,12 +110,22 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      '   the exact field description and a fresh quote, then wait for approval.'),
      ('Show\n'
      '   the exact field description with its price, and get one approval.')),
-    # poi_enrichment#2288: ChatGPT made the file in order to offer it.
+    # poi_enrichment#2288: ChatGPT made the file in order to offer it, or with
+    # no reason but step 5.
+    ("""5. Use `places_status` to follow a run, `places_rows` to read results, and
+   `places_export` to export the list as a CSV file. Use `places_credits` to check balance and
+   the assistant spend limit. Report empty answers and actual credits charged.
+""", """5. Use `places_status` to follow a run and `places_rows` to read results. When
+   the user asks for a CSV file or says yes to one, use `places_export`. Use
+   `places_credits` to check balance and the assistant spend limit. Report empty
+   answers and actual credits charged.
+"""),
     ("""Offer the CSV
 export from `places_export`.
-""", """Offer a CSV file
-in words. Outside the qualified shortlist workflow, call `places_export` only
-after the user asks for a file or says yes to the offer.
+""", """If the user
+hasn't asked for a CSV file, offer one in words. Outside the qualified shortlist
+workflow, call `places_export` only after the user asks for a file or says yes
+to the offer.
 """),
 ]
 
@@ -1057,13 +1067,18 @@ class TestConfirmStep(unittest.TestCase):
         # poi_enrichment#2288: told to "offer the CSV export from
         # `places_export`", ChatGPT made the file to show a download button,
         # and the user got a file box nobody asked for. A yes to the offer
-        # counts as asking, and the shortlist workflow needs the export itself
-        # (Eng Lead, VOYG-1515 01a2cc08).
+        # counts as asking, someone who asked already isn't offered it again,
+        # and the shortlist workflow needs the export itself (Eng Lead,
+        # VOYG-1515 01a2cc08 and 01a2cc10).
         for path in LEADS_SKILL_COPIES:
             with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertIn("5. Use `places_status` to follow a run and `places_rows` to read results. "
+                              "When the user asks for a CSV file or says yes to one, use `places_export`. "
+                              "Use `places_credits`", self.workflow(path))
                 self.assertTrue(self.section_text(path, "## Presenting results").endswith(
-                    "Offer a CSV file in words. Outside the qualified shortlist workflow, call "
-                    "`places_export` only after the user asks for a file or says yes to the offer."))
+                    "If the user hasn't asked for a CSV file, offer one in words. Outside the qualified "
+                    "shortlist workflow, call `places_export` only after the user asks for a file or says "
+                    "yes to the offer."))
                 self.assertIn("Export every row, including empty and failed answers.",
                               self.section_text(path, "## Qualified prospect shortlist"))
 
