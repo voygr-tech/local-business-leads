@@ -4,7 +4,7 @@ description: Find local business leads with owners, emails and phones, for lead 
 license: MIT
 compatibility: Uses the VOYGR places MCP tools that this plugin connects, after browser sign-in. US places only.
 metadata:
-  version: "0.3.10"
+  version: "0.3.12"
   author: voygr-tech
 ---
 
@@ -152,8 +152,9 @@ specific to that request; ask each user for their own rules.
 
 Summarize as a table: place, address, the requested fields. Distinguish a
 returned value, an abstention, a failed lookup, and an unprocessed cell. Show
-the actual charge after checking the run status and credits. Offer the CSV
-export from `places_export`.
+the actual charge after checking the run status and credits. Offer a CSV file
+in words. Outside the qualified shortlist workflow, call `places_export` only
+after the user asks for a file or says yes to the offer.
 
 ## Limits
 

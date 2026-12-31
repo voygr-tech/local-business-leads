@@ -110,6 +110,13 @@ WORKFLOW_CHANGES_SINCE_SNAPSHOT = [
      '   the exact field description and a fresh quote, then wait for approval.'),
      ('Show\n'
      '   the exact field description with its price, and get one approval.')),
+    # poi_enrichment#2288: ChatGPT made the file in order to offer it.
+    ("""Offer the CSV
+export from `places_export`.
+""", """Offer a CSV file
+in words. Outside the qualified shortlist workflow, call `places_export` only
+after the user asks for a file or says yes to the offer.
+"""),
 ]
 
 
@@ -219,10 +226,9 @@ class TestPluginPackaging(unittest.TestCase):
         source = SOURCE_SKILL.read_text()
         self.assertEqual(section(plugin, "## Sign in"),
                          section(source, "## Sign in").replace("VOYGR Prospecting", "VOYGR places"))
-        for heading in ("## Presenting results", "## Limits"):
-            with self.subTest(section=heading):
-                self.assertEqual(section(plugin, heading), section(source, heading))
-        expected = {h: section(source, h) for h in ("## Workflow", "## Qualified prospect shortlist")}
+        self.assertEqual(section(plugin, "## Limits"), section(source, "## Limits"))
+        expected = {h: section(source, h) for h in ("## Workflow", "## Qualified prospect shortlist",
+                                                    "## Presenting results")}
         for old, new in WORKFLOW_CHANGES_SINCE_SNAPSHOT:
             hits = [h for h, body in expected.items() if old in body]
             self.assertEqual(len(hits), 1, old)
@@ -258,7 +264,7 @@ class TestPluginPackaging(unittest.TestCase):
                           json.loads((ROOT / "gemini-extension.json").read_text())["version"],
                           json.loads((ROOT / ".cursor-plugin/plugin.json").read_text())["version"],
                           json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())["version"]},
-                         {"0.3.10"})
+                         {"0.3.12"})
 
 
 AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -1045,6 +1051,20 @@ class TestConfirmStep(unittest.TestCase):
             with self.subTest(path=str(path.relative_to(ROOT))):
                 self.assertNotIn("preview", path.read_text().lower())
                 self.assertIn("count the same query for free",
+                              self.section_text(path, "## Qualified prospect shortlist"))
+
+    def test_a_csv_is_made_only_when_the_user_asks_for_it(self):
+        # poi_enrichment#2288: told to "offer the CSV export from
+        # `places_export`", ChatGPT made the file to show a download button,
+        # and the user got a file box nobody asked for. A yes to the offer
+        # counts as asking, and the shortlist workflow needs the export itself
+        # (Eng Lead, VOYG-1515 01a2cc08).
+        for path in LEADS_SKILL_COPIES:
+            with self.subTest(path=str(path.relative_to(ROOT))):
+                self.assertTrue(self.section_text(path, "## Presenting results").endswith(
+                    "Offer a CSV file in words. Outside the qualified shortlist workflow, call "
+                    "`places_export` only after the user asks for a file or says yes to the offer."))
+                self.assertIn("Export every row, including empty and failed answers.",
                               self.section_text(path, "## Qualified prospect shortlist"))
 
     def section_text(self, path, heading):
